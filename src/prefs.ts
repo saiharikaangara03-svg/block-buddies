@@ -1,4 +1,4 @@
-// Small per-device settings (sound on/off, favourite hero colour).
+// Small per-device settings (sound on/off, favourite hero colour, last name typed).
 // localStorage can be blocked (private browsing, some school iPads), so every
 // read and write is wrapped in try/catch and falls back to a default.
 
@@ -35,4 +35,13 @@ export function getHeroColor(): string {
 
 export function setHeroColor(color: string): void {
   write('bb-color', color);
+}
+
+/** The name typed last time, so a returning player doesn't retype it. */
+export function getLastName(): string {
+  return read('bb-name') ?? '';
+}
+
+export function setLastName(name: string): void {
+  write('bb-name', name);
 }

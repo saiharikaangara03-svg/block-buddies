@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { FONT, FORT_X, GROUND_Y, H, NAVY, NAVY_CSS, RENDER_SCALE, W, YELLOW_CSS } from './config';
 import { isMuted, sfx, toggleMute } from './audio';
 import type { ScoreEntry } from './leaderboard';
+import { skyKey, WORLDS } from './worlds';
 
 /** Zoom the camera 2× so our 800×450 world fills the 1600×900 canvas sharply. */
 export function setupCamera(scene: Phaser.Scene): void {
@@ -146,75 +147,168 @@ export function makeMuteButton(scene: Phaser.Scene, x: number, y: number): Phase
   return c;
 }
 
-/** Sky, mountains, hills, drifting clouds, grass and gently falling snow. */
+/** Sky, mountains, hills, decorations, ground and weather — painted from a
+ *  world "recipe" in worlds.ts. setWorld() repaints it for the next world. */
 export class Scenery {
   private clouds: { img: Phaser.GameObjects.Image; speed: number }[] = [];
+  private parts: Phaser.GameObjects.GameObject[] = [];
+  private scene: Phaser.Scene;
+  world = 0;
 
-  constructor(scene: Phaser.Scene) {
-    scene.add.image(0, 0, 'sky').setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10);
+  constructor(scene: Phaser.Scene, world = 0) {
+    this.scene = scene;
+    this.setWorld(world);
+  }
 
-    for (let i = 0; i < 4; i++) {
-      const img = scene.add
-        .image(Phaser.Math.Between(0, W), Phaser.Math.Between(60, 170), 'cloud')
-        .setAlpha(0.95)
-        .setScale(Phaser.Math.FloatBetween(0.7, 1.15))
-        .setDepth(-9);
-      this.clouds.push({ img, speed: Phaser.Math.FloatBetween(6, 14) });
+  /** Throw away the old picture and paint the new world. */
+  setWorld(index: number): void {
+    this.parts.forEach((p) => p.destroy());
+    this.parts = [];
+    this.clouds = [];
+    this.world = index;
+    const scene = this.scene;
+    const w = WORLDS[index];
+    const keep = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      this.parts.push(o);
+      return o;
+    };
+
+    keep(scene.add.image(0, 0, skyKey(index)).setOrigin(0).setScale(1 / RENDER_SCALE).setDepth(-10));
+
+    if (w.clouds) {
+      for (let i = 0; i < 4; i++) {
+        const img = keep(
+          scene.add
+            .image(Phaser.Math.Between(0, W), Phaser.Math.Between(60, 170), 'cloud')
+            .setAlpha(0.95)
+            .setScale(Phaser.Math.FloatBetween(0.7, 1.15))
+            .setDepth(-9),
+        );
+        this.clouds.push({ img, speed: Phaser.Math.FloatBetween(6, 14) });
+      }
     }
 
-    // far snowy mountains
-    const far = scene.add.graphics().setDepth(-8);
-    far.fillStyle(0xb7d9f2, 1);
-    far.fillTriangle(-40, GROUND_Y, 120, 200, 280, GROUND_Y);
-    far.fillTriangle(180, GROUND_Y, 360, 170, 540, GROUND_Y);
-    far.fillTriangle(450, GROUND_Y, 640, 210, 840, GROUND_Y);
-    far.fillStyle(0xffffff, 1);
-    far.fillTriangle(120, 200, 98, 225, 142, 225);
-    far.fillTriangle(360, 170, 333, 202, 387, 202);
-    far.fillTriangle(640, 210, 618, 236, 662, 236);
+    // far mountains (flat-topped mesas in the desert, spiky rocks in the cave)
+    const far = keep(scene.add.graphics().setDepth(-8));
+    far.fillStyle(w.far, 1);
+    if (w.decor === 'cacti') {
+      far.fillRect(60, 250, 150, GROUND_Y - 250);
+      far.fillTriangle(30, GROUND_Y, 60, 250, 60, GROUND_Y);
+      far.fillTriangle(210, 250, 240, GROUND_Y, 210, GROUND_Y);
+      far.fillRect(470, 220, 190, GROUND_Y - 220);
+      far.fillTriangle(430, GROUND_Y, 470, 220, 470, GROUND_Y);
+      far.fillTriangle(660, 220, 700, GROUND_Y, 660, GROUND_Y);
+      far.fillStyle(w.farCap, 1).fillRect(60, 250, 150, 8).fillRect(470, 220, 190, 8);
+    } else {
+      far.fillTriangle(-40, GROUND_Y, 120, 200, 280, GROUND_Y);
+      far.fillTriangle(180, GROUND_Y, 360, 170, 540, GROUND_Y);
+      far.fillTriangle(450, GROUND_Y, 640, 210, 840, GROUND_Y);
+      far.fillStyle(w.farCap, 1);
+      far.fillTriangle(120, 200, 98, 225, 142, 225);
+      far.fillTriangle(360, 170, 333, 202, 387, 202);
+      far.fillTriangle(640, 210, 618, 236, 662, 236);
+    }
+    if (w.decor === 'crystals') {
+      // stalactites hanging from the cave roof
+      far.fillStyle(w.farCap, 1);
+      for (let x = 0; x < W; x += 46) {
+        const len = 30 + ((x * 13) % 50);
+        far.fillTriangle(x, 40, x + 30, 40, x + 15, 40 + len);
+      }
+    }
 
-    // near rolling hills
-    const near = scene.add.graphics().setDepth(-7);
-    near.fillStyle(0x8fd47a, 1);
+    // near hills
+    const near = keep(scene.add.graphics().setDepth(-7));
+    near.fillStyle(w.hill, 1);
     near.fillEllipse(130, GROUND_Y + 20, 420, 150);
     near.fillEllipse(520, GROUND_Y + 30, 520, 170);
     near.fillEllipse(820, GROUND_Y + 10, 300, 140);
-    near.fillStyle(0x7cc766, 1);
+    near.fillStyle(w.hill2, 1);
     near.fillEllipse(330, GROUND_Y + 30, 360, 110);
     near.fillEllipse(700, GROUND_Y + 30, 300, 100);
-
-    // a few blocky trees on the hills
-    const trees = scene.add.graphics().setDepth(-6);
-    [[262, 330], [292, 336], [598, 326], [742, 336]].forEach(([tx, ty]) => {
-      trees.fillStyle(0x6b4423, 1).fillRect(tx - 3, ty, 6, 14);
-      trees.fillStyle(0x3f9b4a, 1).fillRect(tx - 12, ty - 22, 24, 22);
-      trees.fillStyle(0x4fb35a, 1).fillRect(tx - 12, ty - 22, 24, 6);
-    });
-
-    // grass and dirt
-    const ground = scene.add.graphics().setDepth(-5);
-    ground.fillStyle(0x7a5230, 1).fillRect(0, GROUND_Y + 12, W, H - GROUND_Y);
-    for (let x = 0; x < W; x += 20) {
-      ground.fillStyle((x / 20) % 2 ? 0x5fbf4a : 0x55b041, 1).fillRect(x, GROUND_Y, 20, 14);
-      ground.fillStyle(0x7fd86a, 1).fillRect(x, GROUND_Y, 20, 3);
-      ground.fillStyle(0x6a4627, 1).fillRect(x + 4, GROUND_Y + 26 + ((x * 7) % 34), 6, 6);
-      ground.fillStyle(0x8a6240, 1).fillRect(x + 12, GROUND_Y + 40 + ((x * 3) % 24), 4, 4);
+    if (w.decor === 'crystals') {
+      // glowing lava pools on the hills
+      near.fillStyle(0xff5a1f, 1).fillEllipse(520, GROUND_Y - 30, 120, 16);
+      near.fillStyle(0xffb347, 1).fillEllipse(520, GROUND_Y - 31, 80, 8);
     }
 
-    // gentle snowfall
-    scene.add
-      .particles(0, 0, 'flake', {
-        x: { min: 0, max: W },
-        y: -10,
-        lifespan: 14000,
-        speedY: { min: 18, max: 40 },
-        speedX: { min: -8, max: 8 },
-        scale: { min: 0.25, max: 0.6 },
-        alpha: { start: 0.9, end: 0.5 },
-        frequency: 320,
-        maxAliveParticles: 60,
-      })
-      .setDepth(40);
+    // decorations on the hills
+    const deco = keep(scene.add.graphics().setDepth(-6));
+    [[262, 330], [292, 336], [598, 326], [742, 336]].forEach(([tx, ty]) => {
+      if (w.decor === 'trees') {
+        deco.fillStyle(0x6b4423, 1).fillRect(tx - 3, ty, 6, 14);
+        deco.fillStyle(0x3f9b4a, 1).fillRect(tx - 12, ty - 22, 24, 22);
+        deco.fillStyle(0x4fb35a, 1).fillRect(tx - 12, ty - 22, 24, 6);
+      } else if (w.decor === 'pines') {
+        deco.fillStyle(0x6b4423, 1).fillRect(tx - 3, ty + 2, 6, 12);
+        deco.fillStyle(0x2f7a4a, 1);
+        deco.fillTriangle(tx - 14, ty + 4, tx + 14, ty + 4, tx, ty - 14);
+        deco.fillTriangle(tx - 11, ty - 8, tx + 11, ty - 8, tx, ty - 26);
+        deco.fillStyle(0xffffff, 1);
+        deco.fillTriangle(tx - 5, ty - 18, tx + 5, ty - 18, tx, ty - 26);
+      } else if (w.decor === 'cacti') {
+        deco.fillStyle(0x3f9b4a, 1);
+        deco.fillRect(tx - 4, ty - 24, 8, 38);
+        deco.fillRect(tx - 12, ty - 14, 8, 5).fillRect(tx - 12, ty - 22, 5, 10);
+        deco.fillRect(tx + 4, ty - 8, 8, 5).fillRect(tx + 8, ty - 18, 5, 12);
+        deco.fillStyle(0x5fbf5a, 1).fillRect(tx - 4, ty - 24, 3, 38);
+      } else {
+        // glowing crystals
+        deco.fillStyle(0xb65cff, 1);
+        deco.fillTriangle(tx - 8, ty + 14, tx, ty + 14, tx - 4, ty - 10);
+        deco.fillTriangle(tx - 2, ty + 14, tx + 8, ty + 14, tx + 4, ty - 18);
+        deco.fillStyle(0xe2b8ff, 1);
+        deco.fillTriangle(tx + 1, ty + 14, tx + 4, ty + 14, tx + 4, ty - 14);
+      }
+    });
+
+    // ground: top strip and dirt below
+    const ground = keep(scene.add.graphics().setDepth(-5));
+    ground.fillStyle(w.dirt, 1).fillRect(0, GROUND_Y + 12, W, H - GROUND_Y);
+    for (let x = 0; x < W; x += 20) {
+      ground.fillStyle((x / 20) % 2 ? w.top[0] : w.top[1], 1).fillRect(x, GROUND_Y, 20, 14);
+      ground.fillStyle(w.topEdge, 1).fillRect(x, GROUND_Y, 20, 3);
+      ground.fillStyle(w.dirtSpeck[0], 1).fillRect(x + 4, GROUND_Y + 26 + ((x * 7) % 34), 6, 6);
+      ground.fillStyle(w.dirtSpeck[1], 1).fillRect(x + 12, GROUND_Y + 40 + ((x * 3) % 24), 4, 4);
+    }
+
+    // weather
+    if (w.weather === 'embers') {
+      keep(
+        scene.add
+          .particles(0, 0, 'ember', {
+            x: { min: 0, max: W },
+            y: H + 10,
+            lifespan: 6000,
+            speedY: { min: -60, max: -25 },
+            speedX: { min: -12, max: 12 },
+            scale: { start: 0.5, end: 0 },
+            tint: [0xff5a1f, 0xffa040, 0xffd23f],
+            frequency: 180,
+            maxAliveParticles: 50,
+          })
+          .setDepth(40),
+      );
+    } else {
+      const blizzard = w.weather === 'blizzard';
+      const dust = w.weather === 'dust';
+      keep(
+        scene.add
+          .particles(0, 0, 'flake', {
+            x: dust ? W + 10 : { min: 0, max: W + 200 },
+            y: dust ? { min: 150, max: GROUND_Y } : -10,
+            lifespan: 14000,
+            speedY: dust ? { min: -4, max: 4 } : blizzard ? { min: 40, max: 80 } : { min: 18, max: 40 },
+            speedX: dust ? { min: -90, max: -50 } : blizzard ? { min: -60, max: -30 } : { min: -8, max: 8 },
+            scale: { min: 0.25, max: 0.6 },
+            alpha: { start: 0.9, end: 0.5 },
+            tint: dust ? 0xf5deb0 : 0xffffff,
+            frequency: blizzard ? 90 : dust ? 260 : 320,
+            maxAliveParticles: blizzard ? 120 : 60,
+          })
+          .setDepth(40),
+      );
+    }
   }
 
   update(dt: number): void {
@@ -308,10 +402,39 @@ export function makeScoreList(
     const chip = scene.add.rectangle(42, ry, 14, 14, Phaser.Display.Color.HexStringToColor(e.color).color);
     chip.setStrokeStyle(1.5, 0xffffff);
     c.add(chip);
-    c.add(txt(scene, 56, ry, `${e.first} ${e.second}`, 15, '#ffffff', { stroke: 0, originX: 0, weight: '500' }));
+    c.add(txt(scene, 56, ry, e.name, 15, '#ffffff', { stroke: 0, originX: 0, weight: '500' }));
     c.add(txt(scene, width - 10, ry, `${e.score}`, 16, YELLOW_CSS, { stroke: 0, originX: 1 }));
   });
   return c;
+}
+
+/**
+ * Pins a real HTML element (like a text box) over the game at world position x, y,
+ * and keeps it lined up and scaled when the screen size changes.
+ * The game canvas is 2× our 800×450 world, so world → screen is just a scale.
+ * The element is removed automatically when the scene ends.
+ */
+export function pinHtml(scene: Phaser.Scene, el: HTMLElement, x: number, y: number): void {
+  el.style.position = 'fixed';
+  el.style.transformOrigin = 'center center';
+  el.style.zIndex = '5';
+  document.body.appendChild(el);
+
+  const place = () => {
+    const r = scene.game.canvas.getBoundingClientRect();
+    const k = r.width / W; // screen pixels per world unit
+    el.style.left = `${r.left + x * k}px`;
+    el.style.top = `${r.top + y * k}px`;
+    el.style.transform = `translate(-50%, -50%) scale(${k})`;
+  };
+  place();
+  scene.scale.on(Phaser.Scale.Events.RESIZE, place);
+  window.addEventListener('resize', place);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    scene.scale.off(Phaser.Scale.Events.RESIZE, place);
+    window.removeEventListener('resize', place);
+    el.remove();
+  });
 }
 
 /** A dark rounded panel. */

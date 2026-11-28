@@ -120,6 +120,31 @@ export const sfx = {
   saved() {
     [72, 76, 79, 84, 88].forEach((n, i) => tone('sine', midi(n), midi(n), 0.14, 0.18, i * 0.07));
   },
+  powerUp() {
+    // a quick rising sparkle
+    [76, 79, 83, 88].forEach((n, i) => tone('square', midi(n), midi(n + 2), 0.08, 0.1, i * 0.05));
+  },
+  freeze() {
+    noise(0.5, 0.25, 'highpass', 3000, 8000);
+    [91, 88, 84].forEach((n, i) => tone('sine', midi(n), midi(n), 0.2, 0.12, i * 0.06));
+  },
+  bossAppear() {
+    // a deep grumbly "uh-oh"
+    tone('sawtooth', 110, 55, 0.7, 0.22);
+    tone('square', 82, 41, 0.9, 0.12, 0.15);
+    noise(0.8, 0.2, 'lowpass', 400, 80);
+  },
+  bossHit() {
+    tone('square', 180, 110, 0.12, 0.16);
+    noise(0.15, 0.3, 'lowpass', 900, 200);
+  },
+  bossDefeated() {
+    noise(0.7, 0.5, 'lowpass', 2000, 100);
+    [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.18, 0.2, 0.2 + i * 0.08));
+  },
+  newWorld() {
+    [67, 72, 76, 79, 84].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.22, 0.18, i * 0.1));
+  },
 };
 
 // ---------- background music ----------

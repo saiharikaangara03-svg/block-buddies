@@ -1,15 +1,17 @@
 // Reading and saving scores in the "scores" collection on Firestore.
 //
 // Every score is one small document:
-//   { first: 'Captain', second: 'Splat', color: '#ff8c1a', score: 42, createdAt: <server time> }
+//   { name: 'Likhith', color: '#ff8c1a', score: 42, createdAt: <server time> }
+//
+// Older scores (from before names could be typed) have `first` + `second`
+// words instead of `name` — we join those so they still show up.
 //
 // Add "?mock" to the page URL (http://localhost:5173/?mock) to use a pretend
 // in-memory leaderboard instead — handy for testing without touching real data.
 
 export interface ScoreEntry {
   id: string;
-  first: string;
-  second: string;
+  name: string;
   color: string;
   score: number;
 }
@@ -40,11 +42,11 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
 
 // ---------- pretend leaderboard for ?mock ----------
 const mockScores: ScoreEntry[] = [
-  { id: 'm1', first: 'Turbo', second: 'Ninja', color: '#52c41a', score: 58 },
-  { id: 'm2', first: 'Super', second: 'Blaster', color: '#3a7bd5', score: 39 },
-  { id: 'm3', first: 'Mega', second: 'Frost', color: '#e85d75', score: 31 },
-  { id: 'm4', first: 'Captain', second: 'Ninja', color: '#b65cff', score: 24 },
-  { id: 'm5', first: 'Super', second: 'Splat', color: '#ff8c1a', score: 12 },
+  { id: 'm1', name: 'Turbo Ninja', color: '#52c41a', score: 158 },
+  { id: 'm2', name: 'Likhith', color: '#3a7bd5', score: 99 },
+  { id: 'm3', name: 'Mega Frost', color: '#e85d75', score: 61 },
+  { id: 'm4', name: 'Harika', color: '#b65cff', score: 44 },
+  { id: 'm5', name: 'Super Splat', color: '#ff8c1a', score: 12 },
 ];
 
 // ---------- public functions ----------
@@ -62,8 +64,7 @@ export async function fetchTopScores(count = 10): Promise<ScoreEntry[]> {
     const data = d.data();
     return {
       id: d.id,
-      first: String(data.first ?? ''),
-      second: String(data.second ?? ''),
+      name: String(data.name ?? `${data.first ?? ''} ${data.second ?? ''}`).trim(),
       color: String(data.color ?? '#ffffff'),
       score: Number(data.score ?? 0),
     };
@@ -80,8 +81,7 @@ export async function submitScore(entry: NewScore): Promise<string> {
   const [{ db }, fs] = await Promise.all([import('./firebase'), import('firebase/firestore/lite')]);
   const ref = await withTimeout(
     fs.addDoc(fs.collection(db, COLLECTION), {
-      first: entry.first,
-      second: entry.second,
+      name: entry.name,
       color: entry.color,
       score: Math.floor(entry.score),
       // The server stamps the time, so nobody can fake it (the rules check this).
