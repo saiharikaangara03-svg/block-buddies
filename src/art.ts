@@ -66,6 +66,24 @@ const FLYER = [
   '....GGGGGGGGGG....',
 ];
 
+// The splitter: a goo with a zig-zag crack down the middle — hit it and it
+// breaks into two little fast goos.
+const SPLITTER = [
+  '.....GGGG.....',
+  '...GGGGKGGG...',
+  '..GLLGKGGGGG..',
+  '.GLLGGGKGGGGG.',
+  '.GLGWWGKGWWGG.',
+  'GGGGWKKGGWKGGG',
+  'GGGGWKGKGWKGGG',
+  'GGGGGGGKGGGGGG',
+  'GGGGGGKKGGGGGG',
+  'GGGGGGGKGGGGGG',
+  '.GGGGGKGGGGGG.',
+  '.DGGDGGKDGGDG.',
+  '.D..D...D..D..',
+];
+
 // King Goo, the boss: a big goo wearing a crown, with grumpy eyebrows.
 const KING = [
   '..Y...YY...Y..',
@@ -117,6 +135,7 @@ export const GOO_TYPES = {
   pink: { G: '#ff6fb5', L: '#ffb3d9', D: '#d94a91' },
   teal: { G: '#38c9b8', L: '#9df0e5', D: '#22998b', A: '#ffffff' },
   lime: { G: '#7ed957', L: '#c4f5ad', D: '#4fa832' },
+  orange: { G: '#ff9f1a', L: '#ffd08a', D: '#d97a00' },
   king: { G: '#e8364f', L: '#ff9aa8', D: '#a8203a', Y: '#ffd23f', R: '#3a7bd5', B: '#52c41a' },
 } as const;
 
@@ -177,6 +196,8 @@ export function makeTextures(scene: Phaser.Scene): void {
   pixelTexture(scene, gooKey('pink'), GOO, { ...FACE, ...GOO_TYPES.pink }, 3);
   pixelTexture(scene, gooKey('lime', true), GOO, { ...FACE, ...GOO_TYPES.lime }, 5);
   pixelTexture(scene, gooKey('teal'), FLYER, { ...FACE, ...GOO_TYPES.teal }, 3);
+  pixelTexture(scene, gooKey('orange'), SPLITTER, { ...FACE, ...GOO_TYPES.orange }, 4);
+  pixelTexture(scene, 'goo-mini', GOO, { ...FACE, ...GOO_TYPES.orange }, 2);
   pixelTexture(scene, 'king', KING, { ...FACE, ...GOO_TYPES.king }, 8);
   makePowerTextures(scene);
 

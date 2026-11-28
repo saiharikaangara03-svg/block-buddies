@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { ICE_CSS, NAVY, W, YELLOW_CSS } from '../config';
+import { ICE_CSS, type Mode, NAVY, W, YELLOW_CSS } from '../config';
 import { checkName, cleanName, HERO_COLORS, NAME_MAX } from '../names';
-import { fetchTopScores, submitScore, type ScoreEntry } from '../leaderboard';
+import { fetchTopScores, saveErrorKind, submitScore, type ScoreEntry } from '../leaderboard';
 import { sfx } from '../audio';
 import { getHeroColor, getLastName, setHeroColor, setLastName } from '../prefs';
 import { makeButton, makeMuteButton, makeScoreList, panel, pinHtml, Scenery, setupCamera, txt, type Button } from '../ui';
@@ -10,12 +10,13 @@ interface Result {
   score: number;
   splats: number;
   wave: number;
+  mode: Mode;
 }
 
 /** After the game: type a hero name, pick a colour, save, see the Top 10. */
 export class GameOverScene extends Phaser.Scene {
   private scenery!: Scenery;
-  private result: Result = { score: 0, splats: 0, wave: 1 };
+  private result: Result = { score: 0, splats: 0, wave: 1, mode: 'easy' };
   private name = '';
   private nameBox?: HTMLInputElement;
   private color = HERO_COLORS[0];
@@ -28,7 +29,7 @@ export class GameOverScene extends Phaser.Scene {
   }
 
   init(data: Result): void {
-    this.result = { score: data.score ?? 0, splats: data.splats ?? 0, wave: data.wave ?? 1 };
+    this.result = { score: data.score ?? 0, splats: data.splats ?? 0, wave: data.wave ?? 1, mode: data.mode === 'hard' ? 'hard' : 'easy' };
     this.saved = false;
     this.listLayer = undefined;
     this.color = getHeroColor();
@@ -51,7 +52,7 @@ export class GameOverScene extends Phaser.Scene {
     this.buildNamePicker();
     this.buildScoreboard();
 
-    makeButton(this, W / 2 - 110, 414, 190, 46, '▶  Play again', () => this.scene.start('Game'), { fontSize: 22 }).setDepth(60);
+    makeButton(this, W / 2 - 110, 414, 190, 46, '▶  Play again', () => this.scene.start('Game', { mode: this.result.mode }), { fontSize: 22 }).setDepth(60);
     makeButton(this, W / 2 + 110, 414, 150, 46, 'Home', () => this.scene.start('Title'), {
       fill: 0x7ee0ff,
       shade: 0x3aa8cc,
@@ -102,6 +103,7 @@ export class GameOverScene extends Phaser.Scene {
     });
     // taps on the box shouldn't count as taps on the game behind it
     box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.showSaveError = (msg) => showHint(msg, true);
     this.showNameProblem = (problem) => {
       if (problem === 'rude') showHint('Oops! Try a different name.', true);
       else if (problem === 'empty') showHint('Type a name first!', true);
@@ -151,6 +153,7 @@ export class GameOverScene extends Phaser.Scene {
 
   private saveButton?: Button;
   private showNameProblem: (p: ReturnType<typeof checkName>) => void = () => {};
+  private showSaveError: (msg: string) => void = () => {};
 
   /** The save button only lights up when there's a score and a name typed. */
   private refreshSave(): void {
@@ -175,15 +178,23 @@ export class GameOverScene extends Phaser.Scene {
     }
     button.setEnabled(false);
     button.setLabel('Saving…');
-    submitScore({ name, color: this.color, score: this.result.score })
+    submitScore(this.result.mode, { name, color: this.color, score: this.result.score })
       .then((id) => {
         if (!this.scene.isActive()) return;
         button.setLabel('Saved! ✓');
         sfx.saved();
         this.loadScores(id);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!this.scene.isActive()) return;
+        // Say *why* it failed, and leave the full error in the browser console (F12)
+        console.warn('Saving the score failed:', err);
+        if (saveErrorKind(err) === 'rules') {
+          this.showSaveError('The leaderboard needs updating!');
+          console.warn('Firestore refused the score. Run "firebase deploy" so the latest firestore.rules are live.');
+        } else {
+          this.showSaveError('No internet? Try again!');
+        }
         this.saved = false;
         if (this.nameBox) this.nameBox.disabled = false;
         button.setEnabled(true);
@@ -195,13 +206,13 @@ export class GameOverScene extends Phaser.Scene {
 
   private buildScoreboard(): void {
     panel(this, 412, 98, 360, 282, 0xffe14d, 0x1d2b53).setDepth(50);
-    txt(this, 592, 120, 'TOP SCORES', 22, YELLOW_CSS, { stroke: 0 }).setDepth(51);
+    txt(this, 592, 120, this.result.mode === 'hard' ? 'TOP SCORES · HARD' : 'TOP SCORES · EASY', 22, YELLOW_CSS, { stroke: 0 }).setDepth(51);
     this.listStatus = txt(this, 592, 240, 'Loading…', 18, '#ffffff', { stroke: 0 }).setDepth(51);
     this.loadScores();
   }
 
   private loadScores(highlightId?: string): void {
-    fetchTopScores(10)
+    fetchTopScores(this.result.mode, 10)
       .then((scores: ScoreEntry[]) => {
         if (!this.scene.isActive()) return;
         this.listStatus.setVisible(false);

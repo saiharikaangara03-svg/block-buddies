@@ -38,8 +38,16 @@ export class TitleScene extends Phaser.Scene {
 
     txt(this, W / 2, 172, 'Tap to throw snowballs. Protect the fort!', 18, ICE_CSS, { stroke: 4 });
 
-    const play = makeButton(this, W / 2, 238, 210, 62, '▶  PLAY', () => this.scene.start('Game'), { fontSize: 30 });
-    this.tweens.add({ targets: play, scale: 1.06, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // two ways to play: Easy for little kids, Hard for grown-ups
+    const easy = makeButton(this, W / 2 - 118, 238, 210, 62, '▶  EASY', () => this.scene.start('Game', { mode: 'easy' }), {
+      fontSize: 28,
+    });
+    this.tweens.add({ targets: easy, scale: 1.06, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    makeButton(this, W / 2 + 118, 238, 210, 62, '▶  HARD', () => this.scene.start('Game', { mode: 'hard' }), {
+      fill: 0xff6b6b,
+      shade: 0xc23a3a,
+      fontSize: 28,
+    });
 
     makeButton(this, W / 2, 314, 210, 46, 'Top Scores', () => this.scene.start('Scores'), {
       fill: 0x7ee0ff,

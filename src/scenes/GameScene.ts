@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import {
   BALL_SPEED,
   COMBO_WINDOW_MS,
+  DIFFICULTY,
   FORT_RIGHT,
   GROUND_Y,
   H,
   HERO_X,
   HUD_H,
   ICE_CSS,
+  type Mode,
   NAVY,
   POWER,
   START_HEARTS,
@@ -21,7 +23,7 @@ import { getHeroColor } from '../prefs';
 import { makeFort, makeMuteButton, Scenery, setupCamera, txt, worldPoint } from '../ui';
 import { WORLDS, worldForWave } from '../worlds';
 
-type GooKind = 'walker' | 'flyer' | 'big' | 'king';
+type GooKind = 'walker' | 'flyer' | 'big' | 'splitter' | 'mini' | 'king';
 
 interface Goo {
   img: Phaser.GameObjects.Image;
@@ -89,6 +91,7 @@ export class GameScene extends Phaser.Scene {
   private powers: Power[] = [];
 
   private state: State = 'banner';
+  private mode: Mode = 'easy';
   private wave = 0;
   private toSpawn = 0;
   private spawnGap = 1.5;
@@ -118,8 +121,15 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  /** Phaser reuses the scene object on "Play again", so reset everything here. */
-  init(): void {
+  /** The numbers for the mode being played (see DIFFICULTY in config.ts). */
+  private get D() {
+    return DIFFICULTY[this.mode];
+  }
+
+  /** Phaser reuses the scene object on "Play again", so reset everything here.
+   *  `data.mode` comes from the button that started the game. */
+  init(data?: { mode?: Mode }): void {
+    this.mode = data?.mode === 'hard' ? 'hard' : 'easy';
     this.goos = [];
     this.balls = [];
     this.powers = [];
@@ -187,7 +197,7 @@ export class GameScene extends Phaser.Scene {
     bar.fillStyle(0xffffff, 0.12).fillRect(0, HUD_H - 3, W, 3);
 
     this.scoreText = txt(this, 18, HUD_H / 2, 'SCORE 0', 22, YELLOW_CSS, { originX: 0, stroke: 0 }).setDepth(51);
-    this.waveText = txt(this, W / 2, HUD_H / 2, 'WAVE 1', 22, ICE_CSS, { stroke: 0 }).setDepth(51);
+    this.waveText = txt(this, W / 2, HUD_H / 2, 'WAVE 1', 22, this.mode === 'hard' ? '#ff9a9a' : ICE_CSS, { stroke: 0 }).setDepth(51);
 
     for (let i = 0; i < START_HEARTS; i++) {
       this.heartIcons.push(this.add.image(W - 160 + i * 30, HUD_H / 2, 'heart').setDepth(51));
@@ -261,17 +271,18 @@ export class GameScene extends Phaser.Scene {
     this.state = 'banner';
     const boss = this.isBossWave(n);
     const bossNum = n / 5;
+    const D = this.D;
     if (boss) {
       // a boss wave: the King Goo plus a few helpers
-      this.toSpawn = 2 + bossNum;
-      this.spawnGap = 2.6;
+      this.toSpawn = D.bossHelpers + bossNum;
+      this.spawnGap = this.mode === 'hard' ? 1.8 : 2.6;
       this.bossPending = true;
     } else {
-      this.toSpawn = 4 + n * 2; // wave 1 = 6 goos, wave 2 = 8, ...
-      this.spawnGap = Math.max(0.55, 1.7 - n * 0.13); // they come a bit closer together each wave
+      this.toSpawn = D.goosBase + n * D.goosPerWave; // Easy: wave 1 = 6 goos, wave 2 = 8, ...
+      this.spawnGap = Math.max(D.gapMin, D.gapStart - n * D.gapStep); // they come closer together each wave
     }
     this.spawnTimer = boss ? 2 : 0.3;
-    this.waveText.setText(`WAVE ${n}`);
+    this.waveText.setText(this.mode === 'hard' ? `WAVE ${n} · HARD` : `WAVE ${n}`);
 
     const title = boss ? 'BOSS WAVE!' : `WAVE ${n}!`;
     const banner = txt(this, W / 2, 190, title, 64, boss ? '#ff6b6b' : YELLOW_CSS, { stroke: 10, shadow: true }).setDepth(45);
@@ -335,12 +346,14 @@ export class GameScene extends Phaser.Scene {
     const n = this.wave;
     const roll = Math.random();
     let kind: GooKind = forceKind ?? 'walker';
+    const D = this.D;
     if (!forceKind) {
-      if (n >= 3 && roll < 0.2) kind = 'big';
-      else if (n >= 2 && roll < 0.5) kind = 'flyer';
+      if (n >= D.bigFrom && roll < 0.18) kind = 'big';
+      else if (n >= D.splitterFrom && roll < 0.18 + D.splitterChance) kind = 'splitter';
+      else if (n >= D.flyerFrom && roll < 0.55) kind = 'flyer';
     }
 
-    const baseSpeed = 46 + n * 7;
+    const baseSpeed = D.speedBase + n * D.speedPerWave;
     let key: string;
     let colors: number[];
     let speed = baseSpeed * Phaser.Math.FloatBetween(0.85, 1.15);
@@ -354,6 +367,16 @@ export class GameScene extends Phaser.Scene {
       speed *= 0.65;
       hp = 2;
       points = 3;
+    } else if (kind === 'splitter') {
+      key = gooKey('orange');
+      colors = [hex(GOO_TYPES.orange.G), hex(GOO_TYPES.orange.L)];
+      speed *= 0.9;
+      points = 2;
+    } else if (kind === 'mini') {
+      // the two little pieces of a splitter: small and fast
+      key = 'goo-mini';
+      colors = [hex(GOO_TYPES.orange.G), hex(GOO_TYPES.orange.L)];
+      speed *= 1.7;
     } else if (kind === 'flyer') {
       key = gooKey('teal');
       colors = [hex(GOO_TYPES.teal.G), hex(GOO_TYPES.teal.L)];
@@ -372,7 +395,7 @@ export class GameScene extends Phaser.Scene {
   /** The boss: big, slow, lots of hits. Every boss is a bit tougher than the last. */
   private spawnKing(): void {
     const bossNum = this.wave / 5;
-    const hp = POWER.BOSS_HP + (bossNum - 1) * POWER.BOSS_HP_STEP;
+    const hp = Math.round((POWER.BOSS_HP + (bossNum - 1) * POWER.BOSS_HP_STEP) * this.D.bossHpScale);
     this.boss = this.addGoo({
       key: 'king',
       kind: 'king',
@@ -457,7 +480,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Maybe drop a power-up where a goo was splatted. */
   private maybeDropPower(x: number, y: number, always = false): void {
-    if (!always && (this.powers.length >= POWER.MAX_ON_SCREEN || Math.random() > POWER.DROP_CHANCE)) return;
+    if (!always && (this.powers.length >= POWER.MAX_ON_SCREEN || Math.random() > this.D.dropChance)) return;
     let kind: PowerKind;
     if (this.hearts < START_HEARTS && Math.random() < 0.25) kind = 'heart';
     else kind = Phaser.Utils.Array.GetRandom(['triple', 'giant', 'freeze'] as PowerKind[]);
@@ -539,6 +562,11 @@ export class GameScene extends Phaser.Scene {
       if (this.spawnTimer <= 0) {
         this.spawnGoo();
         this.toSpawn--;
+        // Hard mode: sometimes a second goo comes right behind the first
+        if (this.toSpawn > 0 && Math.random() < this.D.pairChance) {
+          this.spawnGoo(undefined, W + 40 + Phaser.Math.Between(50, 90));
+          this.toSpawn--;
+        }
         this.spawnTimer = this.spawnGap * Phaser.Math.FloatBetween(0.7, 1.3);
       }
     }
@@ -554,9 +582,9 @@ export class GameScene extends Phaser.Scene {
         g.img.angle = Math.sin(g.t * 6) * 6;
       } else {
         // hop: up and down, squashing when it lands
-        const fast = g.kind === 'king' ? 2.2 : g.kind === 'big' ? 3.5 : 5;
+        const fast = g.kind === 'king' ? 2.2 : g.kind === 'big' ? 3.5 : g.kind === 'mini' ? 8 : 5;
         const s = Math.abs(Math.sin(g.t * fast));
-        g.img.y = GROUND_Y - s * (g.kind === 'king' ? 8 : g.kind === 'big' ? 10 : 14);
+        g.img.y = GROUND_Y - s * (g.kind === 'king' ? 8 : g.kind === 'big' ? 10 : g.kind === 'mini' ? 9 : 14);
         const squash = (1 - s) * 0.12;
         g.img.setScale(g.scale * (1 + squash), g.scale * (1 - squash));
         g.shadow.setAlpha(0.6 + (1 - s) * 0.4);
@@ -680,6 +708,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.removeGoo(g);
+    if (g.kind === 'splitter') {
+      // crack! two little goos pop out — one where it was, one a bit behind
+      this.spawnGoo('mini', g.img.x);
+      this.spawnGoo('mini', g.img.x + 34);
+      sfx.bonk();
+    }
     this.maybeDropPower(g.img.x, cy);
     this.tweens.add({
       targets: g.img,
@@ -793,7 +827,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: msg, scale: 1, duration: 400, ease: 'Back.easeOut' });
 
     this.time.delayedCall(1900, () => {
-      this.scene.start('GameOver', { score: this.score, splats: this.splats, wave: this.wave });
+      this.scene.start('GameOver', { score: this.score, splats: this.splats, wave: this.wave, mode: this.mode });
     });
   }
 }

@@ -61,7 +61,12 @@ interface ButtonStyle {
   fontSize?: number;
 }
 
-export type Button = Phaser.GameObjects.Container & { setEnabled(on: boolean): void; setLabel(s: string): void };
+export type Button = Phaser.GameObjects.Container & {
+  setEnabled(on: boolean): void;
+  setLabel(s: string): void;
+  /** Bright when on, grey when off — but still tappable either way (used for tabs). */
+  setHighlight(on: boolean): void;
+};
 
 /** A chunky, tappable button that squishes when pressed. */
 export function makeButton(
@@ -98,6 +103,7 @@ export function makeButton(
     c.setAlpha(on ? 1 : 0.85);
   };
   c.setLabel = (s: string) => t.setText(s);
+  c.setHighlight = (on: boolean) => draw(on ? fill : 0x8a94ad, on ? shade : 0x5b6a8a);
 
   c.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
     ev.stopPropagation(); // don't also count as a "throw" tap
