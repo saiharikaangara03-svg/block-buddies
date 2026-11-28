@@ -1,0 +1,57 @@
+/* Full-screen game with no page scrolling, zooming or text selection.
+   Without these, fast taps on a tablet make the whole page jiggle. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #1d2b53;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+}
+
+/* "Turn sideways" message: only on touch screens held upright,
+   because the game is wide (like a TV) and looks tiny in portrait. */
+#rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate-hint {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #1d2b53;
+    color: #ffe14d;
+    font: 700 28px Fredoka, 'Trebuchet MS', Arial, sans-serif;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  #rotate-hint .phone {
+    font-size: 72px;
+    animation: tilt 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes tilt {
+  0%,
+  30% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}

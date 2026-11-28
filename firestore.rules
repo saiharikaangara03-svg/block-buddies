@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// The "bouncer" for the leaderboard. Anyone with the game link can use the
+// database, so these rules decide exactly what they're allowed to do.
+//
+//   - Anyone can READ the scores (to show the Top 10).
+//   - Anyone can ADD a score, but only if it looks like a real one:
+//       * only the five expected fields, nothing extra
+//       * the name words and colour come from the game's preset lists
+//         (keep these lists in sync with src/names.ts!)
+//       * the score is a whole number between 1 and 5000
+//       * the time is stamped by the server, not the player
+//   - Nobody can EDIT or DELETE a score from the game.
+//     (You can still tidy up in the Firebase console if you ever need to.)
+//   - Everything else in the database is locked.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /scores/{scoreId} {
+      allow get: if true;
+      // reading the list is allowed, but at most 50 at a time
+      allow list: if request.query.limit <= 50;
+
+      allow create: if
+        request.resource.data.keys().hasOnly(['first', 'second', 'color', 'score', 'createdAt']) &&
+        request.resource.data.keys().hasAll(['first', 'second', 'color', 'score', 'createdAt']) &&
+        request.resource.data.first in ['Captain', 'Super', 'Turbo', 'Mega'] &&
+        request.resource.data.second in ['Splat', 'Ninja', 'Blaster', 'Frost'] &&
+        request.resource.data.color in ['#ff8c1a', '#3a7bd5', '#52c41a', '#e85d75', '#b65cff'] &&
+        request.resource.data.score is int &&
+        request.resource.data.score >= 1 &&
+        request.resource.data.score <= 5000 &&
+        request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
