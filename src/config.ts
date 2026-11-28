@@ -29,7 +29,6 @@ export const THROW_COOLDOWN = 0.18; // seconds between throws
 
 /** Power-up and boss tuning. Make the game easier or harder from here. */
 export const POWER = {
-  DROP_CHANCE: 0.14, // chance a splatted goo drops a power-up (0.14 = 14%)
   MAX_ON_SCREEN: 2,
   LIFETIME: 7, // seconds a power-up floats before vanishing
   TAP_RADIUS: 34, // how close a tap must be to grab one (big = easier for small fingers)
@@ -38,6 +37,50 @@ export const POWER = {
   BOSS_HP: 12, // hits to beat the first King Goo
   BOSS_HP_STEP: 6, // extra hits for each later King Goo
   BOSS_SPLIT_EVERY: 4, // a little goo splits off every N hits
+};
+
+/** The two ways to play. Easy is for little kids; Hard is for grown-ups. */
+export type Mode = 'easy' | 'hard';
+
+/**
+ * How each mode plays. Same game, different numbers — like two config
+ * profiles (dev vs prod) for the same app. "wave" below means the wave number.
+ */
+export const DIFFICULTY: Record<Mode, {
+  goosBase: number; // goos in wave 1 = goosBase + goosPerWave
+  goosPerWave: number;
+  gapStart: number; // seconds between goos in wave 1...
+  gapStep: number; // ...shrinks by this much each wave...
+  gapMin: number; // ...but never below this
+  speedBase: number; // goo walking speed (pixels per second)
+  speedPerWave: number;
+  flyerFrom: number; // first wave where each goo type can appear
+  bigFrom: number;
+  splitterFrom: number;
+  splitterChance: number; // how often a splitter shows up once allowed
+  pairChance: number; // chance two goos arrive together
+  bossHelpers: number; // extra small goos in a boss wave
+  bossHpScale: number; // 1.6 = the King needs 60% more hits
+  dropChance: number; // chance a splatted goo drops a power-up
+}> = {
+  easy: {
+    goosBase: 4, goosPerWave: 2,
+    gapStart: 1.7, gapStep: 0.13, gapMin: 0.55,
+    speedBase: 46, speedPerWave: 7,
+    flyerFrom: 2, bigFrom: 3, splitterFrom: 4, splitterChance: 0.1,
+    pairChance: 0,
+    bossHelpers: 2, bossHpScale: 1,
+    dropChance: 0.14,
+  },
+  hard: {
+    goosBase: 6, goosPerWave: 3,
+    gapStart: 1.2, gapStep: 0.1, gapMin: 0.36,
+    speedBase: 64, speedPerWave: 9,
+    flyerFrom: 1, bigFrom: 2, splitterFrom: 2, splitterChance: 0.22,
+    pairChance: 0.25,
+    bossHelpers: 5, bossHpScale: 1.6,
+    dropChance: 0.1,
+  },
 };
 
 /** A hit within this many ms of the last one keeps the combo going. */
