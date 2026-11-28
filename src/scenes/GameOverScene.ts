@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { ICE_CSS, NAVY, W, YELLOW_CSS } from '../config';
-import { FIRST_WORDS, HERO_COLORS, SECOND_WORDS } from '../names';
+import { checkName, cleanName, HERO_COLORS, NAME_MAX } from '../names';
 import { fetchTopScores, submitScore, type ScoreEntry } from '../leaderboard';
 import { sfx } from '../audio';
-import { getHeroColor, setHeroColor } from '../prefs';
-import { makeButton, makeMuteButton, makeScoreList, panel, Scenery, setupCamera, txt, type Button } from '../ui';
+import { getHeroColor, getLastName, setHeroColor, setLastName } from '../prefs';
+import { makeButton, makeMuteButton, makeScoreList, panel, pinHtml, Scenery, setupCamera, txt, type Button } from '../ui';
 
 interface Result {
   score: number;
@@ -12,12 +12,12 @@ interface Result {
   wave: number;
 }
 
-/** After the game: pick a hero name from word buttons, save, see the Top 10. */
+/** After the game: type a hero name, pick a colour, save, see the Top 10. */
 export class GameOverScene extends Phaser.Scene {
   private scenery!: Scenery;
   private result: Result = { score: 0, splats: 0, wave: 1 };
-  private first = FIRST_WORDS[0];
-  private second = SECOND_WORDS[0];
+  private name = '';
+  private nameBox?: HTMLInputElement;
   private color = HERO_COLORS[0];
   private saved = false;
   private listLayer?: Phaser.GameObjects.Container;
@@ -32,6 +32,7 @@ export class GameOverScene extends Phaser.Scene {
     this.saved = false;
     this.listLayer = undefined;
     this.color = getHeroColor();
+    this.name = cleanName(getLastName());
   }
 
   create(): void {
@@ -59,58 +60,60 @@ export class GameOverScene extends Phaser.Scene {
     makeMuteButton(this, W - 26, 26).setDepth(60);
   }
 
-  // ---------- left panel: build a name ----------
+  // ---------- left panel: type a name ----------
 
   private buildNamePicker(): void {
     const x0 = 28;
     const y0 = 98;
     const pw = 360;
     panel(this, x0, y0, pw, 282).setDepth(50);
-    txt(this, x0 + pw / 2, y0 + 22, 'Pick your hero name', 19, '#ffffff', { stroke: 0 }).setDepth(51);
+    txt(this, x0 + pw / 2, y0 + 22, 'Type your hero name', 19, '#ffffff', { stroke: 0 }).setDepth(51);
 
-    const preview = txt(this, x0 + pw / 2, y0 + 54, '', 24, YELLOW_CSS, { stroke: 5 }).setDepth(51);
-    const updatePreview = () => preview.setText(`${this.first} ${this.second}`);
+    // A real HTML text box placed on top of the game, so tablets show their
+    // keyboard. pinHtml keeps it lined up with the game as the screen resizes.
+    const box = document.createElement('input');
+    box.className = 'name-box';
+    box.type = 'text';
+    box.maxLength = NAME_MAX;
+    box.placeholder = 'Your name';
+    box.autocomplete = 'off';
+    box.spellcheck = false;
+    box.setAttribute('autocorrect', 'off');
+    box.setAttribute('autocapitalize', 'words');
+    box.setAttribute('enterkeyhint', 'done');
+    pinHtml(this, box, x0 + pw / 2, y0 + 62);
+    this.nameBox = box;
+    box.value = this.name;
 
-    const chipRow = (words: string[], y: number, get: () => string, set: (w: string) => void) => {
-      const chips: { word: string; draw: () => void }[] = [];
-      const cw = 80;
-      const gap = 6;
-      const startX = x0 + (pw - (words.length * cw + (words.length - 1) * gap)) / 2;
-      words.forEach((word, i) => {
-        const cx = startX + i * (cw + gap) + cw / 2;
-        const g = this.add.graphics().setDepth(51);
-        const t = txt(this, cx, y, word, 15, '#ffffff', { stroke: 0 }).setDepth(52);
-        const draw = () => {
-          const on = get() === word;
-          g.clear();
-          g.fillStyle(on ? 0xffb000 : 0x4a5c9c, 1).fillRoundedRect(cx - cw / 2, y - 17, cw, 34, 10);
-          g.lineStyle(2, on ? 0xffffff : NAVY, 1).strokeRoundedRect(cx - cw / 2, y - 17, cw, 34, 10);
-          t.setColor(on ? '#1d2b53' : '#ffffff');
-        };
-        const zone = this.add.zone(cx, y, cw, 34).setInteractive({ useHandCursor: true }).setDepth(53);
-        zone.on('pointerdown', () => {
-          if (this.saved) return;
-          set(word);
-          sfx.click();
-          chips.forEach((c) => c.draw());
-          updatePreview();
-          this.tweens.add({ targets: t, scale: 1.2, duration: 80, yoyo: true });
-        });
-        chips.push({ word, draw });
-        draw();
-      });
+    const hint = txt(this, x0 + pw / 2, y0 + 102, `Up to ${NAME_MAX} letters`, 14, ICE_CSS, { stroke: 0, weight: '500' }).setDepth(51);
+    const showHint = (msg: string, bad = false) => hint.setText(msg).setColor(bad ? '#ffb3c1' : ICE_CSS);
+
+    box.addEventListener('input', () => {
+      const cleaned = cleanName(box.value);
+      if (cleaned !== box.value) box.value = cleaned; // quietly drop emoji and symbols
+      this.name = cleaned;
+      const left = NAME_MAX - cleaned.length;
+      showHint(left === 0 ? 'That\'s the max — 10 letters!' : `${left} letter${left === 1 ? '' : 's'} left`);
+      this.refreshSave();
+    });
+    // "Done"/Enter on the keyboard closes it, so the save button is visible again
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') box.blur();
+    });
+    // taps on the box shouldn't count as taps on the game behind it
+    box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.showNameProblem = (problem) => {
+      if (problem === 'rude') showHint('Oops! Try a different name.', true);
+      else if (problem === 'empty') showHint('Type a name first!', true);
+      else if (problem === 'letters') showHint('Letters and numbers only.', true);
     };
 
-    chipRow(FIRST_WORDS, y0 + 96, () => this.first, (w) => (this.first = w));
-    chipRow(SECOND_WORDS, y0 + 138, () => this.second, (w) => (this.second = w));
-    updatePreview();
-
     // colour swatches
-    txt(this, x0 + pw / 2, y0 + 176, 'Hero colour', 15, ICE_CSS, { stroke: 0 }).setDepth(51);
+    txt(this, x0 + pw / 2, y0 + 140, 'Hero colour', 15, ICE_CSS, { stroke: 0 }).setDepth(51);
     const swatches: (() => void)[] = [];
     HERO_COLORS.forEach((col, i) => {
       const sx = x0 + pw / 2 + (i - 2) * 46;
-      const sy = y0 + 206;
+      const sy = y0 + 172;
       const g = this.add.graphics().setDepth(51);
       const draw = () => {
         const on = this.color === col;
@@ -134,23 +137,45 @@ export class GameOverScene extends Phaser.Scene {
     const save: Button = makeButton(
       this,
       x0 + pw / 2,
-      y0 + 254,
+      y0 + 238,
       200,
-      40,
+      44,
       canSave ? 'SAVE SCORE' : 'Splat a goo first!',
       () => this.save(save),
       { fontSize: canSave ? 22 : 17 },
     );
     save.setDepth(54);
-    if (!canSave) save.setEnabled(false);
+    this.saveButton = save;
+    this.refreshSave();
+  }
+
+  private saveButton?: Button;
+  private showNameProblem: (p: ReturnType<typeof checkName>) => void = () => {};
+
+  /** The save button only lights up when there's a score and a name typed. */
+  private refreshSave(): void {
+    if (!this.saveButton || this.saved) return;
+    this.saveButton.setEnabled(this.result.score > 0 && this.name.trim().length > 0);
   }
 
   private save(button: Button): void {
     if (this.saved) return;
+    const name = this.name.trim();
+    const problem = checkName(name);
+    if (problem) {
+      this.showNameProblem(problem);
+      sfx.bonk();
+      return;
+    }
     this.saved = true;
+    setLastName(name);
+    if (this.nameBox) {
+      this.nameBox.blur();
+      this.nameBox.disabled = true;
+    }
     button.setEnabled(false);
     button.setLabel('Saving…');
-    submitScore({ first: this.first, second: this.second, color: this.color, score: this.result.score })
+    submitScore({ name, color: this.color, score: this.result.score })
       .then((id) => {
         if (!this.scene.isActive()) return;
         button.setLabel('Saved! ✓');
@@ -160,6 +185,7 @@ export class GameOverScene extends Phaser.Scene {
       .catch(() => {
         if (!this.scene.isActive()) return;
         this.saved = false;
+        if (this.nameBox) this.nameBox.disabled = false;
         button.setEnabled(true);
         button.setLabel('Try again');
       });

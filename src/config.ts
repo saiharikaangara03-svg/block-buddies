@@ -27,6 +27,19 @@ export const START_HEARTS = 3;
 export const BALL_SPEED = 760; // pixels per second
 export const THROW_COOLDOWN = 0.18; // seconds between throws
 
+/** Power-up and boss tuning. Make the game easier or harder from here. */
+export const POWER = {
+  DROP_CHANCE: 0.14, // chance a splatted goo drops a power-up (0.14 = 14%)
+  MAX_ON_SCREEN: 2,
+  LIFETIME: 7, // seconds a power-up floats before vanishing
+  TAP_RADIUS: 34, // how close a tap must be to grab one (big = easier for small fingers)
+  DURATION: { triple: 8, giant: 7, freeze: 4 }, // seconds each one lasts
+  TRIPLE_SPREAD: 0.17, // angle between the three snowballs (radians)
+  BOSS_HP: 12, // hits to beat the first King Goo
+  BOSS_HP_STEP: 6, // extra hits for each later King Goo
+  BOSS_SPLIT_EVERY: 4, // a little goo splits off every N hits
+};
+
 /** A hit within this many ms of the last one keeps the combo going. */
 export const COMBO_WINDOW_MS = 1300;
 

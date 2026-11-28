@@ -55,3 +55,37 @@ body {
     transform: rotate(-90deg);
   }
 }
+
+/* The hero-name text box on the Game Over screen.
+   The page turns off text selection (see top), but iPads won't let you type
+   into a box unless selection is on, so switch it back on just here. */
+.name-box {
+  width: 250px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 3px solid #1d2b53;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1d2b53;
+  font: 700 22px Fredoka, 'Trebuchet MS', Arial, sans-serif;
+  text-align: center;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
+
+.name-box:focus {
+  border-color: #ffb000;
+  box-shadow: 0 0 0 3px rgba(255, 176, 0, 0.45);
+}
+
+.name-box::placeholder {
+  color: #8a94ad;
+  font-weight: 500;
+}
+
+.name-box:disabled {
+  background: #dfe4ee;
+}

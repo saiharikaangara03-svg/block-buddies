@@ -3,6 +3,13 @@
 A tap-to-throw browser game: protect the block fort by splatting goo monsters with snowballs.
 Works on tablets, phones and laptops. Scores go to a shared, kid-safe Top 10.
 
+- **Power-ups:** splatted goos sometimes drop a glowing block. Tap it (or hit it with a
+  snowball) for Triple Snowballs, Giant Snowballs, Freeze, or an extra heart.
+- **Boss every 5 waves:** the King Goo — lots of hits, bounces back when he bonks the fort,
+  and little goos split off him.
+- **Four worlds:** Grassy Hills → Snowy Peaks → Desert Dunes → Lava Cave, changing after each boss.
+- **Type your own name** (up to 10 letters) for the leaderboard; rude words are blocked.
+
 Built with **Phaser 4** (game engine), **TypeScript**, **Vite** (dev server and build) and
 **Firebase** (Firestore for the leaderboard, Hosting for the public link).
 
@@ -32,19 +39,22 @@ The link is printed at the end: `https://block-buddies-1be86.web.app`.
 | File | What it does |
 | --- | --- |
 | `src/main.ts` | Starts the game: waits for the font, sets up Phaser and the screens. |
-| `src/config.ts` | All the tuning numbers (sizes, speeds, positions) in one place. |
+| `src/config.ts` | All the tuning numbers (sizes, speeds, positions, power-ups, boss) in one place. |
+| `src/worlds.ts` | The colour "recipes" for each world. Copy one to add a new world. |
 | `src/art.ts` | Every picture, drawn from little text "pixel maps". Edit the letters to redesign a sprite. |
 | `src/audio.ts` | Sound effects and music, made with the browser's synthesizer (no sound files). |
-| `src/ui.ts` | Shared pieces: buttons, text, scenery, fort, score list, mute button. |
-| `src/names.ts` | The preset name words and hero colours. |
+| `src/ui.ts` | Shared pieces: buttons, text, scenery, fort, score list, mute button, the name box helper. |
+| `src/names.ts` | Name rules (10 letters max, blocked words) and hero colours. |
 | `src/leaderboard.ts` | Reading and saving scores (plus the `?mock` pretend mode). |
 | `src/firebase.ts` | Which Firebase project to talk to. |
-| `src/prefs.ts` | Remembers sound on/off and favourite colour on this device. |
+| `src/prefs.ts` | Remembers sound on/off, favourite colour and last name on this device. |
 | `src/scenes/` | One file per screen: Boot, Title, Game, GameOver, Scores. |
 | `firestore.rules` | The leaderboard's security rules (what visitors may read and write). |
 
 ## Easy things to change
 
 - **Difficulty:** `startWave()` and `spawnGoo()` in `src/scenes/GameScene.ts` (goos per wave, speed, gap).
-- **Name words:** `src/names.ts` **and** `firestore.rules` (both lists must match), then `firebase deploy`.
+- **Power-ups and boss:** the `POWER` block in `src/config.ts` (drop chance, how long each lasts, boss hits).
+- **Blocked name words:** `BLOCKED` in `src/names.ts` **and** the list in `firestore.rules` (both must match), then `firebase deploy`.
+- **Worlds:** `src/worlds.ts` (colours, decorations, weather).
 - **Hero or goo look:** the pixel maps at the top of `src/art.ts`.
