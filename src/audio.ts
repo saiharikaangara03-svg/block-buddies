@@ -229,9 +229,9 @@ function scheduleMusic(): void {
 }
 
 export const music = {
-  setMood(world: number, boss: boolean) {
+  setMood(world: number, boss: boolean, level = 0) {
     shift = MOOD[world % MOOD.length];
-    noteLength = boss ? 0.15 : 0.19;
+    noteLength = boss ? 0.15 : 0.19 - Math.min(0.045, level * 0.005); // later levels: faster tune
   },
   start() {
     if (musicTimer !== null || !ctx) return;

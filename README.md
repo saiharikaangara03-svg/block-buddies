@@ -6,7 +6,7 @@ Works on tablets, phones (sideways or upright) and laptops. Scores go to a share
 There are two games, picked on the title screen:
 
 ### Goo Run
-The hero runs and things come at him. Move, or get bonked!
+The hero runs, the goos chase, and things come at him. Every level is faster. Highest score wins the crown!
 
 | Move | Tablet | Keyboard |
 | --- | --- | --- |
@@ -18,7 +18,9 @@ The hero runs and things come at him. Move, or get bonked!
 - **Obstacles:** rocks, walls, logs, rivers, beams, rolling boulders, sliding walls and boom boxes.
 - **Stomp goos** by landing on them. Hop from one to the next for bonus points.
 - **Gifts:** star (become a giant and smash everything), coin magnet, heart.
-- **A King ends every world.** Dodge the red stripes, throw snow, grab the big snowball for a power shot.
+- **Levels:** run through the finish gate to reach the next one (+10 points × the level).
+- **Beat the leaderboard:** the game shows the next player to pass. Pass them all and you're number 1.
+- **A King waits after every third level,** then a new world starts. Dodge the red stripes, throw snow, grab the big snowball for a power shot.
 - **Pick a treasure after each King:** Double Jump, Snow Pup, Coin Magnet, Gold Rush, Longer Star, Big Heart.
 
 ### Fort

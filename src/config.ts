@@ -115,27 +115,30 @@ export const GOO_INFO: Partial<Record<GooKind, { name: string; tip: string }>> =
 export const RUN_LANES = [-2.4, 0, 2.4];
 
 export const HERO_MOVES = {
-  JUMP: 10.4, // take-off speed
-  GRAVITY: 28,
-  SIDE: 17, // how fast he slides over to the next lane
-  DUCK: 0.7, // seconds
+  JUMP: 12.4, // take-off speed
+  GRAVITY: 38,
+  SIDE: 25, // how fast he slides over to the next lane
+  DUCK: 0.6, // seconds
 };
+
+/** A King waits at the end of every third level, then a new world starts. */
+export const LEVELS_PER_WORLD = 3;
 
 export interface RunTuning {
   hearts: number;
-  speed: number; // units per second at the start
-  speedPerWorld: number;
+  speed: number; // units per second in level 1
+  speedPerLevel: number;
   speedMax: number;
-  gap: number; // seconds between obstacles at the start ...
-  gapStep: number; // ... shrinks by this much each world ...
+  gap: number; // seconds between obstacles in level 1 ...
+  gapStep: number; // ... shrinks by this much each level ...
   gapMin: number; // ... but never below this
-  length: number; // seconds of running before the King
+  length: number; // seconds of running in a level
   kingHp: number;
   kingGap: number; // seconds between the King's attacks
   safe: number; // seconds you can't be hurt after a bonk
 }
 
 export const RUN: Record<Mode, RunTuning> = {
-  easy: { hearts: 4, speed: 10, speedPerWorld: 1.5, speedMax: 24, gap: 1.95, gapStep: 0.17, gapMin: 0.72, length: 38, kingHp: 26, kingGap: 2.1, safe: 1.8 },
-  hard: { hearts: 3, speed: 15, speedPerWorld: 2, speedMax: 30, gap: 1.15, gapStep: 0.11, gapMin: 0.56, length: 42, kingHp: 40, kingGap: 1.45, safe: 1.3 },
+  easy: { hearts: 4, speed: 15, speedPerLevel: 0.9, speedMax: 32, gap: 1.5, gapStep: 0.06, gapMin: 0.66, length: 17, kingHp: 22, kingGap: 1.9, safe: 1.7 },
+  hard: { hearts: 3, speed: 20, speedPerLevel: 1.2, speedMax: 40, gap: 1.0, gapStep: 0.04, gapMin: 0.52, length: 20, kingHp: 36, kingGap: 1.35, safe: 1.2 },
 };

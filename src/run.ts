@@ -1,5 +1,6 @@
 // Goo Run: the hero runs by himself and things come at you. Change lane, jump,
-// duck, stomp on goos — or get bonked. At the end of every world a King blocks
+// duck, stomp on goos — or get bonked. Every level is faster than the last, and
+// after every third one a King blocks
 // the road and rolls things at you.
 //
 // The trick behind every running game: the hero stays put and the WORLD moves
@@ -7,14 +8,15 @@
 // ahead it still is, and z = 0 is where the hero stands.
 
 import * as THREE from 'three';
-import { type GameId, HERO_MOVES, MAX_HEARTS, type Mode, RUN, RUN_LANES } from './config';
+import { type GameId, HERO_MOVES, LEVELS_PER_WORLD, MAX_HEARTS, type Mode, RUN, RUN_LANES } from './config';
 import { music, sfx } from './audio';
 import type { Result } from './game';
 import type { Hud } from './hud';
 import {
-  GOO_COLORS, type GooModel, type Hero, makeBall, makeBeam, makeBoulder, makeCoin, makeCrate, makeGoo, makeHero, makeKing, makeLob, makeLog, makePower,
+  GOO_COLORS, type GooModel, type Hero, makeBall, makeBeam, makeBoulder, makeCoin, makeCrate, makeGate, makeGoo, makeHero, makeKing, makeLob, makeLog, makePower,
   makePup, makeRiver, makeRock, makeRoller, makeWall, type Pup,
 } from './models';
+import { fetchTopScores, type ScoreEntry } from './leaderboard';
 import { type ItemKind, PATTERNS, type Put } from './patterns';
 import type { Stage } from './stage';
 import { RUN_UPGRADES, type RunUpgradeId, type Upgrade } from './upgrades';
@@ -32,13 +34,13 @@ const SHAPE: Record<ItemKind, [number, number, number, number]> = {
   rock: [0.55, 0.85, 0, 0.8], wall: [0.45, 0.95, 0, 3.2], slider: [0.45, 0.95, 0, 3.2], crate: [0.6, 0.65, 0, 1.3],
   log: [0.4, 9, 0, 0.8], river: [1.15, 9, 0, 0.15], beam: [0.25, 9, 1.3, 9], boulder: [0.85, 0.95, 0, 2.1],
   goo: [0.7, 0.85, 0, 1.15], bomb: [0.7, 0.85, 0, 1.15], golden: [0.7, 0.85, 0, 1.15], flyer: [0.6, 0.85, 1.25, 9],
-  coin: [0.5, 0.8, 0, 0], heart: [0.7, 1, 0, 0], star: [0.7, 1, 0, 0], magnet: [0.7, 1, 0, 0], orb: [0.7, 1.1, 0, 0],
+  gate: [0.3, 9, 0, 0], coin: [0.5, 0.8, 0, 0], heart: [0.7, 1, 0, 0], star: [0.7, 1, 0, 0], magnet: [0.7, 1, 0, 0], orb: [0.7, 1.1, 0, 0],
   ball: [0.65, 0.8, 0, 1.4], roller: [0.4, 9, 0, 0.9],
 };
 const GOOD = new Set<ItemKind>(['coin', 'heart', 'star', 'magnet', 'orb']);
 const GOOS = new Set<ItemKind>(['goo', 'bomb', 'golden', 'flyer']);
 /** Snowballs fly over these. */
-const LOW = new Set<ItemKind>(['log', 'river', 'beam', 'roller', 'rock']);
+const LOW = new Set<ItemKind>(['gate', 'log', 'river', 'beam', 'roller', 'rock']);
 
 export interface Item {
   kind: ItemKind;
@@ -73,7 +75,7 @@ export class Run {
   mode: Mode = 'easy';
   score = 0;
   hearts = 3;
-  world = 0; // how many worlds deep, counting on past 3
+  level = 1;
   lane = 1;
   items: Item[] = [];
   king: { model: GooModel; root: THREE.Group; hp: number; max: number; t: number; wait: number; turn: number; wobble: number } | null = null;
@@ -91,7 +93,11 @@ export class Run {
   private pup: Pup | null = null;
   private x = 0;
   private t = 0;
-  private clock = 0; // seconds into this world
+  private clock = 0; // seconds into this level
+  private gateSent = false;
+  private gang: { root: THREE.Group; goos: GooModel[]; left: number } | null = null; // goos chasing behind
+  private rivals: ScoreEntry[] = []; // scores still to beat, lowest first
+  private leader: number | undefined; // the best score on the board (unknown when offline)
   private meters = 0;
   private untilNext = 0; // road left before the next pattern
   private lastPattern = -1;
@@ -125,6 +131,10 @@ export class Run {
   private get R() {
     return RUN[this.mode];
   }
+  /** How many worlds deep, counting on past 3. */
+  get world() {
+    return Math.floor((this.level - 1) / LEVELS_PER_WORLD);
+  }
   private get place() {
     return this.world % WORLDS.length;
   }
@@ -142,6 +152,7 @@ export class Run {
     this.tasks = [];
     this.king = null;
     this.pup = null;
+    this.gang = null;
     this.touch = null;
     this.state = 'idle';
     this.stage.roadSpeed = 0;
@@ -153,7 +164,8 @@ export class Run {
     this.mode = mode;
     this.lv = { jump2: 0, pull: 0, guard: 0, rich: 0, star2: 0, heart: 0 };
     this.hearts = this.R.hearts;
-    this.score = this.points = this.coins = this.stomps = this.meters = this.world = 0;
+    this.score = this.points = this.coins = this.stomps = this.meters = 0;
+    this.level = 1;
     this.x = this.y = this.vy = this.ducking = this.safe = this.slowed = this.star = this.magnet = this.guards = this.cooldown = this.swing = 0;
     this.lane = 1;
     this.hinted.clear();
@@ -168,6 +180,8 @@ export class Run {
     this.hud.setCombo(0);
     this.hud.setLoot(RUN_UPGRADES, this.lv);
     this.hud.setTimers({}, {});
+    this.makeGang();
+    this.findRivals();
     music.start();
     this.enterWorld();
   }
@@ -176,18 +190,113 @@ export class Run {
   enterWorld(): void {
     this.state = 'run';
     this.clock = 0;
+    this.gateSent = false;
     this.placed = 0;
-    this.speed = Math.max(this.speed, this.R.speed);
+    this.speed = this.fullSpeed;
     // fill the road we can already see, so the fun starts right away
-    let z = -this.R.speed * 2.9;
+    let z = -this.speed * 2.6;
     while (z > FAR) z -= this.placePattern(z);
     this.untilNext = FAR - z;
     this.guards = this.lv.guard;
     this.showPup();
-    music.setMood(this.place, false);
+    music.setMood(this.place, false, this.level);
     sfx.wave();
     const w = WORLDS[this.place];
-    this.hud.banner(this.world ? w.name : 'RUN!', this.world ? 'Faster now!' : 'Watch out for things on the road!', this.world ? w.banner : '#ffe14d');
+    this.hud.banner(`LEVEL ${this.level}`, this.world ? w.name : 'Run! The goos are coming!', w.banner);
+    this.chase(2.6);
+  }
+
+  private get fullSpeed(): number {
+    return Math.min(this.R.speedMax, this.R.speed + (this.level - 1) * this.R.speedPerLevel);
+  }
+
+  /** Through the finish gate: the next level starts without stopping. */
+  private finishLevel(): void {
+    const prize = this.level * 10;
+    this.addPoints(prize);
+    sfx.saved();
+    for (const x of [-3.4, 3.4]) this.stage.burst(tmp.set(x, 3, -3), [0xffe14d, 0xff5a7a, 0x36c5f0, 0x7ee08a, 0xffffff], 26, 10, 0.24);
+    if (this.level % LEVELS_PER_WORLD === 0) {
+      this.addKing();
+      return;
+    }
+    this.level++;
+    this.clock = 0;
+    this.gateSent = false;
+    music.setMood(this.place, false, this.level);
+    this.hud.banner(`LEVEL ${this.level}`, `Faster! +${prize} points`, '#ffe14d');
+  }
+
+  // ---------- the race for number 1 ----------
+
+  /** Looks up the leaderboard, so there's always someone just ahead to beat. */
+  private findRivals(): void {
+    const mode = this.mode;
+    const layerHero = this.hero; // a new game makes a new hero: then this answer is old
+    this.rivals = [];
+    this.leader = undefined;
+    this.hud.setRival(null);
+    fetchTopScores(`${GAME}-${mode}`, 10).then((top) => {
+      if (layerHero !== this.hero || this.state === 'idle') return;
+      this.leader = top[0]?.score ?? 0;
+      this.rivals = top.filter((e) => e.score > this.score).sort((a, b) => a.score - b.score);
+      this.showRival();
+    }).catch(() => { /* no internet: just run */ });
+  }
+
+  private showRival(): void {
+    const next = this.rivals[0];
+    this.hud.setRival(next ? { name: next.name, score: next.score, last: this.rivals.length === 1 } : null);
+  }
+
+  private checkRivals(): void {
+    if (!this.rivals.length || this.score <= this.rivals[0].score) return;
+    let passed = this.rivals[0];
+    while (this.rivals.length && this.score > this.rivals[0].score) passed = this.rivals.shift()!;
+    if (this.rivals.length) this.hud.shout(`YOU PASSED ${passed.name.toUpperCase()}!`, '#9df0e5');
+    else {
+      this.hud.shout("YOU'RE NUMBER 1!", '#ffe14d');
+      this.stage.burst(tmp.set(this.x, 2.5, -1), [0xffe14d, 0xff5a7a, 0x36c5f0, 0xffffff], 50, 9, 0.24);
+    }
+    sfx.ready();
+    this.showRival();
+  }
+
+  // ---------- the goo gang behind you ----------
+
+  private makeGang(): void {
+    const root = new THREE.Group();
+    const goos = (['purple', 'bomb', 'pink'] as const).map((look, i) => {
+      const g = makeGoo(look);
+      g.body.position.x = (i - 1) * 1.9;
+      g.body.rotation.y = Math.PI;
+      root.add(g.body);
+      return g;
+    });
+    root.position.z = 9;
+    this.layer.add(root);
+    this.gang = { root, goos, left: 0 };
+  }
+
+  /** They catch up for a moment at the start, and every time you get bonked. */
+  private chase(seconds: number): void {
+    if (this.gang) this.gang.left = seconds;
+  }
+
+  private moveGang(dt: number): void {
+    const g = this.gang;
+    if (!g) return;
+    g.left -= dt;
+    const z = this.state === 'over' ? 0.9 : g.left > 0 ? 2.1 : 9;
+    g.root.position.z += (z - g.root.position.z) * Math.min(1, dt * (g.left > 0 || this.state === 'over' ? 5 : 1.6));
+    g.root.position.x += (this.x * 0.8 - g.root.position.x) * Math.min(1, dt * 5);
+    g.root.visible = g.root.position.z < 7;
+    g.goos.forEach((o, i) => {
+      const s = Math.abs(Math.sin(this.t * 9 + i));
+      o.body.position.y = s * 0.7;
+      o.body.position.z = i === 1 ? 0.8 : 0;
+      o.body.scale.set(1.08 - s * 0.14, 0.9 + s * 0.16, 1.08 - s * 0.14);
+    });
   }
 
   // ---------- moves ----------
@@ -335,6 +444,7 @@ export class Run {
       case 'log': root = makeLog(); break;
       case 'river': root = makeRiver(d === 'crystals', w.dirt); break;
       case 'beam': root = makeBeam(); break;
+      case 'gate': root = makeGate(); break;
       case 'boulder': root = makeBoulder(d); break;
       case 'goo': root = gooOf(Math.random() < 0.5 ? 'purple' : 'pink'); break;
       case 'bomb': root = gooOf('bomb'); break;
@@ -362,18 +472,27 @@ export class Run {
 
   private spawn(dt: number): void {
     this.untilNext -= this.speed * dt;
+    if (!this.gateSent && this.clock >= this.R.length) {
+      // the finish gate goes in a clear bit of road
+      if (this.untilNext > 0) return;
+      this.gateSent = true;
+      this.add('gate', 1, FAR);
+      this.untilNext = this.speed * 1.1;
+    }
+    // before a King the road stays empty after the gate
+    if (this.gateSent && this.level % LEVELS_PER_WORLD === 0) return;
     if (this.untilNext <= 0) this.untilNext += this.placePattern(FAR);
   }
 
   /** Puts one obstacle recipe on the road at z. Returns how much road it needs. */
   private placePattern(z: number): number {
     const at = (s: number) => s * this.speed;
-    const tier = this.world * 2 + (this.clock > this.R.length / 2 ? 1 : 0);
+    const tier = this.level - 1;
     // the newest tricks come up a bit more often than the old ones
     const open = PATTERNS.map((p, i) => ({ p, i, w: p.tier > tier || i === this.lastPattern ? 0 : p.weight * (p.tier >= tier - 1 ? 1.6 : 1) }));
     let r = Math.random() * open.reduce((s, o) => s + o.w, 0);
     let chosen = open.find((o) => (r -= o.w) <= 0 && o.w > 0) ?? open[0];
-    if (this.world === 0 && this.placed < 3) chosen = open[this.placed < 1 ? 0 : 2]; // a gentle start
+    if (this.level === 1 && this.placed < 3) chosen = open[this.placed < 1 ? 0 : 2]; // a gentle start
     this.lastPattern = chosen.i;
     this.placed++;
     const list: Put[] = chosen.p.make(at);
@@ -382,7 +501,7 @@ export class Run {
       this.add(golden ? 'golden' : p.kind, p.lane, z - p.dz, p.y);
     }
     const last = Math.max(...list.filter((p) => p.kind !== 'coin').map((p) => p.dz));
-    const gap = Math.max(this.R.gapMin, this.R.gap - this.world * this.R.gapStep) * rand(0.9, 1.2);
+    const gap = Math.max(this.R.gapMin, this.R.gap - (this.level - 1) * this.R.gapStep) * rand(0.9, 1.2);
     // a gift floats in the gap now and then
     if (Math.random() < 0.13) {
       const kind = this.hearts < this.R.hearts && Math.random() < 0.45 ? 'heart' : Math.random() < 0.5 ? 'star' : 'magnet';
@@ -397,6 +516,7 @@ export class Run {
       if (!it.alive) continue;
       it.t += dt;
       if (it.kind === 'boulder' && it.z > -32) it.roll = 5;
+      if (it.goo && it.kind !== 'flyer' && it.z > -24) it.roll = 3; // they run at you!
       it.z += (this.speed + it.roll) * dt;
       const b = it.root;
       if (it.kind === 'slider') it.x = Math.sin(it.t * 1.5) * 2.4;
@@ -440,6 +560,13 @@ export class Run {
 
   private touchCheck(it: Item): void {
     if (!it.alive || this.state === 'over') return;
+    if (it.kind === 'gate') {
+      if (it.z > 0 && it.t < 900) {
+        it.t = 999; // only once
+        this.finishLevel();
+      }
+      return;
+    }
     const [half, wide, lo, hi] = SHAPE[it.kind];
     if (Math.abs(it.z) > half + 0.35 || Math.abs(it.x - this.x) > wide + 0.3) return;
     if (GOOD.has(it.kind)) {
@@ -530,7 +657,7 @@ export class Run {
     this.stage.burst(tmp2, [0xff7a1f, 0xffd23f, 0xffffff, 0x555566], 34, 11, 0.32);
     this.stage.shake(0.3, 0.25);
     for (const o of [...this.items]) {
-      if (!o.alive || o === at || GOOD.has(o.kind) || o.kind === 'river' || Math.abs(o.z - at.z) > 5) continue;
+      if (!o.alive || o === at || GOOD.has(o.kind) || o.kind === 'river' || o.kind === 'gate' || Math.abs(o.z - at.z) > 5) continue;
       if (GOOS.has(o.kind)) this.splat(o);
       else {
         this.remove(o);
@@ -552,6 +679,7 @@ export class Run {
       return;
     }
     this.slowed = 1;
+    this.chase(2.4);
     this.hearts--;
     this.hud.setHearts(this.hearts);
     this.hud.hurt();
@@ -564,7 +692,7 @@ export class Run {
     sfx.gameOver();
     this.hud.banner('Oh no!', it.kind === 'river' ? 'Splash!' : 'Bonk!', '#ffffff');
     this.after(2, () => this.onOver({
-      game: GAME, score: this.score, mode: this.mode, summary: `${Math.floor(this.meters)} metres · ${this.coins} coins · ${this.stomps} goos · ${this.score} points`,
+      game: GAME, score: this.score, mode: this.mode, level: this.level, leader: this.leader, summary: `Level ${this.level} · ${Math.floor(this.meters)} metres · ${this.coins} coins · ${this.stomps} goos · ${this.score} points`,
     }));
   }
 
@@ -662,7 +790,7 @@ export class Run {
 
   /** Red stripes show where it's coming, a moment before it does. */
   private attack(turn: number): void {
-    const fast = (this.mode === 'hard' ? 27 : 20) + Math.min(6, this.world);
+    const fast = Math.min(36, this.speed + (this.mode === 'hard' ? 9 : 7));
     const roll = Math.max(3, fast - this.speed);
     const orb = turn % 3 === 0;
     const wide = this.world > 0 && !orb && Math.random() < 0.4;
@@ -753,7 +881,7 @@ export class Run {
     this.hud.setLoot(RUN_UPGRADES, this.lv);
     sfx.pick();
     this.state = 'won';
-    this.world++;
+    this.level++;
     sfx.newWorld();
     this.hud.fade(() => {
       if (this.state !== 'won') return; // went home meanwhile
@@ -782,8 +910,7 @@ export class Run {
     // speed: a bit faster all the time, slower for a moment after a bonk
     const R = this.R;
     this.slowed = Math.max(0, this.slowed - dt);
-    const full = Math.min(R.speedMax, R.speed + this.world * R.speedPerWorld + Math.min(1, this.clock / R.length) * R.speedPerWorld);
-    const want = still ? 0 : full * (1 - this.slowed * 0.55) * (this.star > 0 ? 1.15 : 1);
+    const want = still ? 0 : this.fullSpeed * (1 - this.slowed * 0.55) * (this.star > 0 ? 1.15 : 1);
     this.speed += (want - this.speed) * Math.min(1, dt * (still ? 4 : 6));
     this.stage.roadSpeed = this.speed;
 
@@ -799,8 +926,7 @@ export class Run {
       this.moveHero(dt);
       if (this.state === 'run') {
         this.clock += dt;
-        if (this.clock < R.length) this.spawn(dt);
-        else if (!this.items.some((i) => i.z < 0 && !GOOD.has(i.kind))) this.addKing();
+        this.spawn(dt);
       }
       this.moveItems(dt);
       this.moveShots(dt);
@@ -808,9 +934,11 @@ export class Run {
       if (this.king) this.moveKing(dt);
       this.score = Math.floor(this.meters / 10) + this.points;
       this.hud.setScore(this.score);
-      this.hud.setWave(`WORLD ${this.world + 1}${this.mode === 'hard' ? ' HARD' : ''}`, this.state === 'run' ? this.clock / (R.length + 5) : 1);
+      this.checkRivals();
+      this.hud.setWave(`LEVEL ${this.level}${this.mode === 'hard' ? ' HARD' : ''}`, this.state === 'run' ? this.clock / (R.length - FAR / this.speed) : 1);
     }
     this.drawHero(dt);
+    this.moveGang(dt);
     this.stage.followX = this.x;
   }
 }

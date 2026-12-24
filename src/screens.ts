@@ -58,7 +58,11 @@ function scoreList(entries: ScoreEntry[], mine?: string): HTMLElement {
   entries.forEach((e, i) => {
     const chip = el('i');
     chip.style.background = /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : '#ffffff';
-    const row = el('li', el('span.rank', String(i + 1)), chip, el('span.who', e.name), el('b', String(e.score)));
+    const row = el('li', el('span.rank', String(i + 1)), chip, el('span.who', e.name, e.level ? el('small', `Level ${e.level}`) : null), el('b', String(e.score)));
+    if (i === 0) {
+      row.classList.add('champ');
+      row.firstElementChild!.replaceChildren(icon('crown'));
+    }
     if (e.id === mine) row.classList.add('me');
     list.append(row);
   });
@@ -101,7 +105,7 @@ export class Screens {
 
   title(): void {
     let game = getGame();
-    const tips: Record<GameId, string> = { run: 'Dodge, jump and duck. Stomp the goos!', fort: 'Throw snowballs. Protect the fort!' };
+    const tips: Record<GameId, string> = { run: 'Highest score wins the crown!', fort: 'Throw snowballs. Protect the fort!' };
     const tip = el('p.tip', tips[game]);
     const tabs = (['run', 'fort'] as GameId[]).map((g) => {
       const b = button(GAME_NAMES[g], g === game ? 'tab.on' : 'tab', () => {
@@ -144,6 +148,8 @@ export class Screens {
 
   over(r: Result): void {
     let saved = false;
+    // highest score wins the crown
+    const first = r.game === 'run' && r.score > 0 && r.leader !== undefined && r.score > r.leader;
     const input = el<'input'>('input.name');
     Object.assign(input, { type: 'text', maxLength: NAME_MAX, placeholder: 'Your name', autocomplete: 'off', spellcheck: false, value: cleanName(getLastName()) });
     input.setAttribute('autocorrect', 'off');
@@ -157,7 +163,7 @@ export class Screens {
     };
     const box = el('div.listbox');
 
-    const save = button(r.score > 0 ? 'Save score' : 'Score a point first!', 'big', () => {
+    const save = button(r.score > 0 ? (first ? 'Claim the crown' : 'Save score') : 'Score a point first!', 'big', () => {
       if (saved) return;
       const name = input.value.trim();
       const problem = checkName(name);
@@ -172,10 +178,10 @@ export class Screens {
       input.disabled = save.disabled = true;
       save.textContent = 'Saving…';
       const t = this.token;
-      submitScore(`${r.game}-${r.mode}`, { name, color: getHeroColor(), score: Math.min(100000, r.score) }).then(
+      submitScore(`${r.game}-${r.mode}`, { name, color: getHeroColor(), score: Math.min(100000, r.score), level: r.level }).then(
         (id) => {
           if (t !== this.token) return;
-          save.textContent = 'Saved!';
+          save.textContent = first ? 'Champion!' : 'Saved!';
           sfx.saved();
           void this.fill(box, r.game, r.mode, id);
         },
@@ -207,7 +213,7 @@ export class Screens {
     refresh();
 
     this.open('over.dim',
-      el('div.headline', el('h2', 'Great job!'), el('p', r.summary)),
+      el('div.headline', el('h2', first ? "You're number 1!" : 'Great job!'), el('p', r.summary)),
       el('div.two',
         el('div.panel', el('h3', 'Type your hero name'), input, hint, swatches((c) => this.act.recolor(c)), save),
         el('div.panel', el('h3', `${GAME_NAMES[r.game]} · ${r.mode === 'hard' ? 'Hard' : 'Easy'}`), box, useMock ? el('p.hint', 'Practice scoreboard (test mode)') : null)),

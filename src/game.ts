@@ -109,7 +109,7 @@ const ICE_Z = -8;
 type FortPower = Exclude<PowerKind, 'star' | 'magnet'>;
 const POWER_MSG: Record<FortPower, string> = { triple: 'TRIPLE SNOW!', giant: 'GIANT SNOW!', freeze: 'FREEZE!', heart: '+1 HEART!' };
 
-export interface Result { game: GameId; score: number; mode: Mode; summary: string }
+export interface Result { game: GameId; score: number; mode: Mode; summary: string; level?: number; leader?: number }
 
 export class Game {
   state: State = 'idle';

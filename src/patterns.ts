@@ -9,12 +9,13 @@ export type ItemKind =
   | 'rock' | 'wall' | 'slider' | 'crate' | 'log' | 'river' | 'beam' | 'boulder' // obstacles
   | 'goo' | 'bomb' | 'flyer' | 'golden' // goos: stomp or splat them
   | 'coin' | 'heart' | 'star' | 'magnet' // good things
-  | 'ball' | 'roller' | 'orb'; // King fight
+  | 'ball' | 'roller' | 'orb' // King fight
+  | 'gate'; // the finish line of a level
 
 export interface Put { kind: ItemKind; lane: number; dz: number; y?: number }
 
 export interface Pattern {
-  /** Stage where it starts to appear. Every world is two stages. */
+  /** Stage where it starts to appear. Stage 0 is level 1, stage 1 is level 2, ... */
   tier: number;
   weight: number;
   make: (at: (seconds: number) => number) => Put[];
@@ -38,6 +39,12 @@ export const PATTERNS: Pattern[] = [
   { tier: 1, weight: 2, make: (at) => [put('river', 1), ...arc(lane(), at)] },
   { tier: 1, weight: 2, make: () => [put('beam', 1), ...line(lane(), -3, 4)] },
   { tier: 1, weight: 3, make: (at) => { const l = lane(); return [put('goo', l), put('goo', l, at(0.55)), put('goo', others(l)[0], at(0.28))]; } },
+  // goo rush! a line of them: bounce from one to the next
+  { tier: 0, weight: 3, make: (at) => { const l = lane(); return [0, 1, 2].map((i) => put('goo', l, at(i * 0.5))); } },
+  { tier: 1, weight: 3, make: (at) => { const l = lane(); return [0, 1, 2, 3, 4].map((i) => put('goo', (l + (i >> 1)) % 3, at(i * 0.42))); } },
+  // shoulder to shoulder: jump them, stomp one, or throw snow
+  { tier: 2, weight: 2.5, make: (at) => [0, 1, 2].flatMap((l) => [put('goo', l), put(l === 1 ? 'bomb' : 'goo', l, at(0.9))]) },
+  { tier: 4, weight: 2, make: (at) => { const l = lane(); return [put('flyer', l), put('goo', others(l)[0]), put('goo', others(l)[1]), put('goo', l, at(0.7)), put('goo', others(l)[0], at(1.2))]; } },
   // a wall of three: the middle box can be jumped, or popped with a snowball
   { tier: 2, weight: 1.5, make: () => { const l = lane(); return [...others(l).map((o) => put('wall', o)), put('crate', l)]; } },
   { tier: 2, weight: 1.5, make: () => { const l = lane(); return [put('bomb', l), ...others(l).map((o) => put('goo', o))]; } },

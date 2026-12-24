@@ -538,6 +538,13 @@ export const makeBeam = () => {
   return g;
 };
 
+/** Checkered finish line. */
+export const makeGate = () => mesh(geo('gate', 0.25, (v) => {
+  v.box(-18, 0, -1, 2, 36, 2, 0xffc21a).box(16, 0, -1, 2, 36, 2, 0xffc21a);
+  for (let x = -18; x < 18; x++) for (let y = 32; y < 38; y++) for (const z of [-1, 0]) v.set(x, y, z, ((x + 18) >> 1) + (y >> 1) & 1 ? 0x1b1430 : WHITE);
+  for (const x of [-18, 16]) v.box(x, 38, -1, 2, 2, 2, 0xff3b5c);
+}));
+
 /** Water (or lava!) across the road: jump! */
 export const makeRiver = (lava: boolean, bank: number) => {
   const g = new THREE.Group();

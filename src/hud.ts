@@ -25,6 +25,7 @@ export class Hud {
   private bossFill = el('i');
   private boss = el('div.boss', this.bossName, el('div.bar', this.bossFill));
   private combo = el('div.combo');
+  private rival = el('div.rival');
   private loot = el('div.loot');
   private center = el('div.center');
   private shouts = el('div.shouts');
@@ -56,7 +57,7 @@ export class Hud {
     this.root.append(
       this.red, this.mess, this.pops,
       el('div.top', el('div.left', this.score, this.hearts), this.wave, el('div.right', muteButton, pause)),
-      this.boss, this.combo, timers, this.loot, this.shouts, this.center, this.card, this.ava, this.white, this.chooser,
+      this.boss, this.rival, this.combo, timers, this.loot, this.shouts, this.center, this.card, this.ava, this.white, this.chooser,
     );
     this.root.hidden = true;
   }
@@ -65,6 +66,7 @@ export class Hud {
   show(on: boolean, avalanche = true): void {
     this.root.hidden = !on;
     this.ava.hidden = !avalanche;
+    this.rival.hidden = true;
     if (on) return;
     for (const e of [this.center, this.shouts, this.pops, this.mess]) e.replaceChildren();
     this.card.classList.remove('on');
@@ -99,6 +101,12 @@ export class Hud {
     this.boss.classList.toggle('on', frac !== null);
     if (name) this.bossName.textContent = name;
     this.bossFill.style.transform = `scaleX(${frac ?? 0})`;
+  }
+
+  /** The next player to beat on the leaderboard. */
+  setRival(r: { name: string; score: number; last: boolean } | null): void {
+    this.rival.hidden = !r;
+    if (r) this.rival.replaceChildren(r.last ? icon('crown') : '', el('span', r.last ? 'Number 1: ' : 'Beat '), el('b', r.name), el('span', ` ${r.score}`));
   }
 
   setCharge(frac: number): void {

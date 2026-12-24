@@ -52,11 +52,13 @@ export class Stage {
   private place = new THREE.Group(); // mountains, clouds, weather: always there
   private field = new THREE.Group(); // the fort's battlefield
   private road = new THREE.Group(); // Goo Run's endless road
+  private streaks: THREE.InstancedMesh;
   private roadBits: THREE.Group[] = [];
   private owned: { dispose(): void }[] = [];
   private clouds: THREE.Object3D[] = [];
   private weather!: THREE.Points;
   private lava: THREE.Mesh | null = null;
+  private streakZ = Array.from({ length: 26 }, (_x, i) => 8 - i * 2.7);
   private t = 0;
   private shakeLeft = 0;
   private shakePower = 0;
@@ -123,6 +125,10 @@ export class Stage {
       this.scene.add(m);
       this.decals.push({ m, life: 0 });
     }
+
+    this.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 26);
+    this.streaks.frustumCulled = false;
+    this.scene.add(this.streaks);
 
     this.setWorld(0);
     this.resize();
@@ -312,6 +318,7 @@ export class Stage {
     const run = this.view === 'run';
     this.road.visible = run;
     this.field.visible = this.fort.root.visible = !run;
+    this.streaks.visible = run && !this.calm;
   }
 
   private buildWeather(w: World): void {
@@ -409,9 +416,11 @@ export class Stage {
 
   private aimCamera(dt: number): void {
     const tall = this.camera.aspect < 1; // phone held upright
-    const wantFov = tall ? 62 : this.view === 'run' ? 56 : 50;
-    if (this.camera.fov !== wantFov) {
-      this.camera.fov = wantFov;
+    // the faster he runs, the wider the view: that's what makes speed feel fast
+    const rush = this.view === 'run' && !this.calm ? THREE.MathUtils.clamp((this.roadSpeed - 12) * 0.55, 0, 13) : 0;
+    const wantFov = (tall ? 62 : this.view === 'run' ? 56 : 50) + rush;
+    if (Math.abs(this.camera.fov - wantFov) > 0.05) {
+      this.camera.fov += (wantFov - this.camera.fov) * (this.view === 'run' && this.camT >= 1 ? Math.min(1, dt * 3) : 1);
       this.camera.updateProjectionMatrix();
     }
     const pos = tmpA;
@@ -498,6 +507,7 @@ export class Stage {
       p.position.z += this.roadSpeed * dt;
       if (p.position.z > 14) p.position.z -= ROAD * 3;
     }
+    if (this.streaks.visible) this.moveStreaks(dt);
     if (this.lava) this.lava.position.y = Math.sin(this.t * 1.5) * 0.02;
     glowMat.color.setScalar(0.9 + Math.sin(this.t * 4) * 0.1);
 
@@ -542,6 +552,22 @@ export class Stage {
       (d.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, Math.min(0.55, d.life * 0.3));
       d.m.visible = d.life > 0;
     }
+  }
+
+  /** White lines rushing past at the sides, like in a racing game. */
+  private moveStreaks(dt: number): void {
+    const show = Math.min(1, Math.max(0, (this.roadSpeed - 11) / 10));
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.streakZ[i] += this.roadSpeed * 2.2 * dt;
+      if (this.streakZ[i] > 8) this.streakZ[i] -= 70;
+      dummy.position.set(side * (5 + ((i * 37) % 50) / 10), 0.8 + ((i * 53) % 60) / 10, this.streakZ[i]);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 0.05 + show);
+      dummy.updateMatrix();
+      this.streaks.setMatrixAt(i, show > 0 ? dummy.matrix : HIDE);
+    }
+    this.streaks.instanceMatrix.needsUpdate = true;
   }
 
   private moveWeather(dt: number): void {

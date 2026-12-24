@@ -17,6 +17,8 @@ export interface ScoreEntry {
   name: string;
   color: string;
   score: number;
+  /** Goo Run only: the level they reached. */
+  level?: number;
 }
 
 export type NewScore = Omit<ScoreEntry, 'id'>;
@@ -62,11 +64,11 @@ const mockScores: Record<Board, ScoreEntry[]> = { 'fort-easy': [
   { id: 'h1', name: 'Harika', color: '#b65cff', score: 240 },
   { id: 'h2', name: 'Goo Hunter', color: '#e85d75', score: 131 },
 ], 'run-easy': [
-  { id: 'r1', name: 'Speedy', color: '#52c41a', score: 640 },
-  { id: 'r2', name: 'Likhith', color: '#3a7bd5', score: 320 },
-  { id: 'r3', name: 'Jumpy', color: '#ff8c1a', score: 90 },
+  { id: 'r1', name: 'Speedy', color: '#52c41a', score: 640, level: 7 },
+  { id: 'r2', name: 'Likhith', color: '#3a7bd5', score: 320, level: 5 },
+  { id: 'r3', name: 'Jumpy', color: '#ff8c1a', score: 90, level: 2 },
 ], 'run-hard': [
-  { id: 's1', name: 'Harika', color: '#b65cff', score: 410 },
+  { id: 's1', name: 'Harika', color: '#b65cff', score: 410, level: 5 },
 ] };
 
 // ---------- public functions ----------
@@ -87,6 +89,7 @@ export async function fetchTopScores(board: Board, count = 10): Promise<ScoreEnt
       name: String(data.name ?? `${data.first ?? ''} ${data.second ?? ''}`).trim(),
       color: String(data.color ?? '#ffffff'),
       score: Number(data.score ?? 0),
+      ...(data.level ? { level: Number(data.level) } : {}),
     };
   });
 }
@@ -104,6 +107,7 @@ export async function submitScore(board: Board, entry: NewScore): Promise<string
       name: entry.name,
       color: entry.color,
       score: Math.floor(entry.score),
+      ...(entry.level ? { level: entry.level } : {}),
       // The server stamps the time, so nobody can fake it (the rules check this).
       createdAt: fs.serverTimestamp(),
     }),

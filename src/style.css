@@ -83,12 +83,12 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.05; }
 .ava.ready .thumb { filter: none; }
 .ava.ready b { color: var(--ink); }
 @keyframes ready { to { transform: scale(1.1); } }
-.center { inset: 22% 4% auto; display: grid; justify-items: center; }
+.center { inset: 27% 4% auto; display: grid; justify-items: center; }
 .banner { text-align: center; animation: banner 1.9s both; }
 .banner h2 { font-size: min(4em, 13vw); }
 .banner p { font-size: min(1.6em, 6vw); margin-top: .2em; }
 @keyframes banner { 0% { transform: scale(.2); opacity: 0; } 18% { transform: scale(1.08); opacity: 1; } 26%, 82% { transform: none; opacity: 1; } 100% { transform: translateY(-1em); opacity: 0; } }
-.shouts { inset: 17% 0 auto; display: grid; justify-items: center; }
+.shouts { inset: 14% 0 auto; display: grid; justify-items: center; }
 .shout { font-size: min(2.1em, 8vw); animation: banner 1.3s both; }
 .pops { inset: 0; overflow: hidden; }
 .pop { position: absolute; font-size: 1.3em; color: #ffe14d; margin: -1em 0 0 -.6em; animation: pop .75s both ease-out; white-space: nowrap; }
@@ -197,3 +197,12 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.05; }
 .pick .tab { font-size: 1.25em; min-width: 6.5em; }
 .pick .tip { background: rgb(29 43 83 / .75); border-radius: 1em; padding: .25em .9em; font-weight: 500; }
 @media (max-height: 460px) { .title .menu { gap: .5em; } .title .big { font-size: 1.5em; } .pick .tab { font-size: 1em; } .title .logo h1 { font-size: 3.6em; } .title .logo p { font-size: 1.8em; } }
+
+/* the race for number 1 */
+.rival { right: var(--pad); top: 4.4em; display: flex; align-items: center; gap: .3em; background: rgb(29 43 83 / .75); border-radius: 1em; padding: .25em .8em; font-weight: 500; white-space: pre; }
+.rival b { font-weight: 700; color: #ffe14d; }
+.rival svg, .champ .rank svg { width: 1.3em; height: 1.3em; fill: #ffc928; }
+.champ .rank { display: grid; place-items: center; }
+.list .champ { background: rgb(255 201 40 / .2); }
+.list .champ.me { background: #4b63b3; }
+.who small { margin-left: .5em; opacity: .8; font-size: .85em; }

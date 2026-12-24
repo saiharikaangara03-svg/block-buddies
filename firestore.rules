@@ -39,7 +39,12 @@ service cloud.firestore {
     function isValidScore() {
       return request.resource.data.keys().hasOnly(['name', 'color', 'score', 'createdAt']) &&
         request.resource.data.keys().hasAll(['name', 'color', 'score', 'createdAt']) &&
-        isKidSafeName(request.resource.data.name) &&
+        hasGoodValues();
+    }
+
+    // The checks every score shares.
+    function hasGoodValues() {
+      return isKidSafeName(request.resource.data.name) &&
         request.resource.data.color in ['#ff8c1a', '#3a7bd5', '#52c41a', '#e85d75', '#b65cff'] &&
         request.resource.data.score is int &&
         request.resource.data.score >= 1 &&
@@ -64,17 +69,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Goo Run scores, same rules again.
+    // Goo Run scores also store the level reached (a whole number from 1 to 999).
+    function isValidRunScore() {
+      return request.resource.data.keys().hasOnly(['name', 'color', 'score', 'level', 'createdAt']) &&
+        request.resource.data.keys().hasAll(['name', 'color', 'score', 'level', 'createdAt']) &&
+        hasGoodValues() &&
+        request.resource.data.level is int &&
+        request.resource.data.level >= 1 &&
+        request.resource.data.level <= 999;
+    }
     match /runScores/{scoreId} {
       allow get: if true;
       allow list: if request.query.limit <= 50;
-      allow create: if isValidScore();
+      allow create: if isValidRunScore();
       allow update, delete: if false;
     }
     match /runScoresHard/{scoreId} {
       allow get: if true;
       allow list: if request.query.limit <= 50;
-      allow create: if isValidScore();
+      allow create: if isValidRunScore();
       allow update, delete: if false;
     }
 
