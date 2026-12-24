@@ -142,6 +142,57 @@ export const sfx = {
     noise(0.7, 0.5, 'lowpass', 2000, 100);
     [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.18, 0.2, 0.2 + i * 0.08));
   },
+  boom() {
+    noise(0.55, 0.6, 'lowpass', 1400, 70);
+    tone('sine', 130, 32, 0.5, 0.5);
+  },
+  clang() {
+    // bucket knocked off
+    tone('square', 1250, 1100, 0.18, 0.08);
+    tone('triangle', 1870, 1700, 0.25, 0.12);
+  },
+  avalanche() {
+    noise(1.6, 0.6, 'lowpass', 300, 1100);
+    tone('sawtooth', 50, 90, 1.4, 0.18);
+  },
+  ready() {
+    [79, 84, 88, 91].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.12, 0.16, i * 0.06));
+  },
+  pick() {
+    [67, 74, 79, 83, 86].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.16, 0.18, i * 0.06));
+  },
+  bark() {
+    tone('sawtooth', 620, 340, 0.09, 0.12);
+    tone('square', 480, 260, 0.08, 0.05, 0.02);
+  },
+  ice() {
+    noise(0.18, 0.25, 'highpass', 2500, 5000);
+    tone('triangle', 1600, 900, 0.12, 0.12);
+  },
+  coin() {
+    tone('square', 988, 988, 0.05, 0.06);
+    tone('square', 1319, 1319, 0.14, 0.06, 0.05);
+  },
+  jump() {
+    tone('square', 260, 620, 0.16, 0.08);
+  },
+  duck() {
+    noise(0.2, 0.16, 'bandpass', 900, 300);
+  },
+  stomp() {
+    tone('sine', 420, 120, 0.12, 0.35);
+    noise(0.15, 0.3, 'lowpass', 1500, 300);
+  },
+  warn() {
+    tone('square', 700, 700, 0.07, 0.07);
+    tone('square', 700, 700, 0.07, 0.07, 0.11);
+  },
+  pop() {
+    tone('sine', 300, 900, 0.1, 0.25);
+  },
+  golden() {
+    [84, 88, 91, 96, 91, 96].forEach((n, i) => tone('sine', midi(n), midi(n), 0.1, 0.16, i * 0.07));
+  },
   newWorld() {
     [67, 72, 76, 79, 84].forEach((n, i) => tone('triangle', midi(n), midi(n), 0.22, 0.18, i * 0.1));
   },
@@ -153,7 +204,10 @@ export const sfx = {
 
 const MELODY = [72, 0, 76, 79, 76, 0, 74, 72, 74, 0, 77, 81, 79, 77, 76, 74, 72, 0, 76, 79, 84, 0, 83, 79, 81, 79, 77, 76, 74, 76, 72, 0];
 const BASS = [48, 55, 48, 55, 50, 57, 50, 57, 53, 60, 53, 60, 55, 62, 55, 59];
-const STEP = 0.19; // seconds per note
+// Each world plays the tune a little higher or lower; bosses play it faster.
+const MOOD = [0, 5, -2, -5];
+let shift = 0;
+let noteLength = 0.19; // seconds per note
 
 let musicTimer: number | null = null;
 let nextTime = 0;
@@ -164,17 +218,21 @@ function scheduleMusic(): void {
   while (nextTime < ctx.currentTime + 0.3) {
     const delay = Math.max(0, nextTime - ctx.currentTime);
     const m = MELODY[step % MELODY.length];
-    if (m) tone('square', midi(m), midi(m), STEP * 0.9, 0.12, delay, musicBus);
+    if (m) tone('square', midi(m + shift), midi(m + shift), noteLength * 0.9, 0.12, delay, musicBus);
     if (step % 2 === 0) {
       const b = BASS[(step / 2) % BASS.length];
-      tone('triangle', midi(b), midi(b), STEP * 1.8, 0.35, delay, musicBus);
+      tone('triangle', midi(b + shift), midi(b + shift), noteLength * 1.8, 0.35, delay, musicBus);
     }
-    nextTime += STEP;
+    nextTime += noteLength;
     step++;
   }
 }
 
 export const music = {
+  setMood(world: number, boss: boolean, level = 0) {
+    shift = MOOD[world % MOOD.length];
+    noteLength = boss ? 0.15 : 0.19 - Math.min(0.045, level * 0.005); // later levels: faster tune
+  },
   start() {
     if (musicTimer !== null || !ctx) return;
     step = 0;
