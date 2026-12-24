@@ -6,7 +6,7 @@ Works on tablets, phones (sideways or upright) and laptops. Scores go to a share
 There are two games, picked on the title screen:
 
 ### Goo Run
-The hero runs, the goos chase, and things come at him. Every level is faster. Highest score wins the crown!
+The hero runs, the goos chase him for a hug, and things come at him. Every level is faster. Highest score wins the crown!
 
 | Move | Tablet | Keyboard |
 | --- | --- | --- |
@@ -14,7 +14,14 @@ The hero runs, the goos chase, and things come at him. Every level is faster. Hi
 | Jump | swipe up | up arrow, W or Space |
 | Duck | swipe down | down arrow or S |
 | Throw snow | tap | click, F or Enter |
+| Use magic | the big round button | M or E |
 
+On a phone, hold it upright and play with one thumb. Sideways works too.
+
+- **Magic, picked at the start:** coins and goos fill the button. *Block Magic* builds golden bridges and turns
+  walls into coins, *Goo Magic* turns you into a goo so goos are friends, *Frost Magic* slows time and freezes holes.
+- **Ropes, holes and bridges:** jump and grab a rope to swing across, or get on a plank bridge.
+- **Five worlds,** starting in the Goo Temple.
 - **Obstacles:** rocks, walls, logs, rivers, beams, rolling boulders, sliding walls and boom boxes.
 - **Stomp goos** by landing on them. Hop from one to the next for bonus points.
 - **Gifts:** star (become a giant and smash everything), coin magnet, heart.
@@ -32,7 +39,7 @@ Tap a goo to throw at it, or hold your finger down to keep throwing.
 - **Pick a treasure after every wave:** Fast Hands, Extra Snowball, Big Splash, Frosty Snow, Snowman Pal,
   Snow Pup, Ice Wall, Boom Boxes, Snow Power, Big Heart. Pick one again to make it stronger.
 - **Avalanche:** splat goos to fill the round button, then roll giant snowballs down every path (or press Space).
-- **Four worlds, four Kings** (every 5 waves): King Goo throws goo-balls, the Frost King has an ice shield,
+- **Five worlds, five Kings** (every 5 waves): King Goo throws goo-balls, the Frost King has an ice shield,
   the Sand King digs, and the Lava King does all three.
 
 ### Both games

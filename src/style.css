@@ -206,3 +206,7 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.05; }
 .list .champ { background: rgb(255 201 40 / .2); }
 .list .champ.me { background: #4b63b3; }
 .who small { margin-left: .5em; opacity: .8; font-size: .85em; }
+
+/* magic: a soft coloured glow around the screen */
+.hud::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 6em .6em var(--glow, transparent); opacity: .75; transition: box-shadow .35s; pointer-events: none; }
+.ava-in > span { display: grid; place-items: center; }

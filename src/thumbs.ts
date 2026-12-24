@@ -2,11 +2,11 @@
 // pictures always match the game and there are no image files to keep in sync.
 
 import * as THREE from 'three';
-import { makeBall, makeCoin, makeCrate, makeGoo, makeHero, makeIceBlock, makePower, makePup, makeShard, makeSnowman, type GooLook } from './models';
-import type { RunUpgradeId, UpgradeId } from './upgrades';
+import { makeBall, makeCoin, makeDeck, makeGooHero, makeCrate, makeGoo, makeHero, makeIceBlock, makePower, makePup, makeShard, makeSnowman, type GooLook } from './models';
+import type { RunUpgradeId, SpellId, UpgradeId } from './upgrades';
 import type { GooKind } from './config';
 
-type Name = UpgradeId | RunUpgradeId | 'star' | 'magnet' | GooKind | 'triple' | 'giant' | 'freeze';
+type Name = SpellId | UpgradeId | RunUpgradeId | 'star' | 'magnet' | GooKind | 'triple' | 'giant' | 'freeze';
 const pics: Partial<Record<Name, string>> = {};
 
 export function thumb(name: Name): HTMLImageElement {
@@ -31,6 +31,7 @@ function balls(spots: [number, number, number][]): THREE.Group {
 
 const goo = (look: GooLook) => () => makeGoo(look).body;
 
+const HERO = '#ff8c1a';
 const jumper = () => {
   const h = makeHero('#3a7bd5');
   h.legL.rotation.x = -1;
@@ -72,6 +73,10 @@ const MODELS: Partial<Record<Name, () => THREE.Object3D>> = {
     });
     return g;
   },
+  blocks: () => makeDeck(4, true),
+  gooey: () => makeGooHero(HERO).body,
+  frosty: () => makePower('freeze'),
+  magic: () => makePower('star'),
   jump2: jumper,
   rich: coins,
   guard: () => makePup().root,

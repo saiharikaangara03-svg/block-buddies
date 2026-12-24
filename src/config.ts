@@ -124,6 +124,9 @@ export const HERO_MOVES = {
 /** A King waits at the end of every third level, then a new world starts. */
 export const LEVELS_PER_WORLD = 3;
 
+/** Magic: coins and goos fill it up, the big button lets it out. */
+export const MAGIC = { COST: 30, COIN: 1, GOO: 3, SECONDS: 6.5, JUMP: 16.2 };
+
 export interface RunTuning {
   hearts: number;
   speed: number; // units per second in level 1

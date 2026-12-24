@@ -6,7 +6,7 @@
 // Want a fifth world? Copy one block, change the values, done.
 
 export type Weather = 'snow' | 'blizzard' | 'dust' | 'embers';
-export type Decor = 'trees' | 'pines' | 'cacti' | 'crystals';
+export type Decor = 'trees' | 'pines' | 'cacti' | 'crystals' | 'jungle';
 
 export interface World {
   name: string;
@@ -71,7 +71,19 @@ export const WORLDS: World[] = [
     decor: 'crystals', weather: 'embers', clouds: false, banner: '#ffb05c',
     king: { name: 'LAVA KING', hint: 'He knows ALL the tricks!', body: [0xc22f1f, 0xffa030, 0x7a160f], lob: true, shield: true, dig: true },
   },
+  {
+    name: 'Goo Temple',
+    sky: ['#2f8f8a', '#8fd6a8', '#fff0b8'],
+    fog: 0xcfe3a6, sun: 0xffe2a0, sunPower: 2.9, ambient: [0xd6f0c8, 0x6a7a3a], ambientPower: 1.35,
+    ground: [0x4c9a3c, 0x418a35], path: [0xb8a883, 0xa69670], dirt: 0x6e5f45,
+    far: [0xa39570, 0xe8c04a],
+    decor: 'jungle', weather: 'snow', clouds: true, banner: '#ffe08a',
+    king: { name: 'TEMPLE KING', hint: 'He throws and he digs!', body: [0x2fae5a, 0x9df0a0, 0x1c7a3c], lob: true, shield: false, dig: true },
+  },
 ];
+
+/** Goo Run visits them in this order (numbers are places in the list above). */
+export const RUN_WORLDS = [4, 0, 1, 2, 3];
 
 /** Waves 1–5 are world 0, 6–10 world 1, and so on, looping. */
 export function worldForWave(wave: number): number {

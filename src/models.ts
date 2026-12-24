@@ -467,6 +467,26 @@ export const decorGeo = {
     }),
     geo('mesa-rock', 0.3, (v) => v.box(-3, 0, -2, 6, 3, 5, 0xc9763f).box(-2, 3, -1, 4, 2, 3, 0xdd8c50)),
   ],
+  jungle: () => [
+    // tall jungle tree with hanging vines
+    geo('jungle-tree', 0.32, (v) => {
+      v.box(-1, 0, -1, 3, 15, 3, 0x6b4a2a).box(-3, 0, 0, 2, 2, 1, 0x6b4a2a).box(2, 0, -2, 2, 2, 1, 0x5a3d22);
+      v.box(-7, 14, -6, 14, 2, 13, 0x2f7a35).box(-5, 16, -5, 10, 2, 10, 0x3c9340).box(-3, 18, -3, 6, 1, 6, 0x57b04a);
+      for (const [x, z, n] of [[-7, -3, 7], [-6, 5, 5], [6, 1, 8], [3, 6, 6], [5, -6, 5], [-2, -6, 9]]) v.box(x, 14 - n, z, 1, n, 1, 0x4fa83a);
+    }),
+    // fern
+    geo('fern', 0.24, (v) => {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) for (let i = 0; i < 6; i++) v.set(dx * i, [1, 3, 4, 4, 3, 1][i], dz * i, i % 2 ? 0x3f9a3c : 0x5fbf4a);
+      v.box(0, 0, 0, 1, 3, 1, 0x3f7a30);
+    }),
+    // an old goo idol, carved in stone, with gold eyes
+    geo('idol', 0.3, (v) => {
+      v.box(-5, 0, -4, 10, 2, 8, 0x8a7c5c);
+      v.box(-4, 2, -3, 8, 7, 6, 0xb0a07a).box(-3, 9, -2, 6, 1, 4, 0xb0a07a).box(-5, 4, -1, 1, 3, 2, 0x9a8b68).box(4, 4, -1, 1, 3, 2, 0x9a8b68);
+      for (const z of [-4, 3]) v.box(-3, 5, z, 2, 2, 1, GOLD).box(1, 5, z, 2, 2, 1, GOLD).box(-2, 3, z, 4, 1, 1, 0x4a4030);
+      for (const [x, y, z] of [[-4, 8, -3], [-4, 7, 2], [2, 9, 1], [3, 8, -3], [-3, 9, 0], [0, 9, -2]]) v.set(x, y, z, 0x5fa848);
+    }),
+  ],
   crystals: () => [
     geo('rock-spike', 0.3, (v) => v.box(-3, 0, -3, 6, 3, 6, 0x3d3350).box(-2, 3, -2, 4, 3, 4, 0x483d5e).box(-1, 6, -1, 2, 4, 2, 0x54486c)),
   ],
@@ -484,6 +504,7 @@ export const tuftGeo = (decor: string) => geo(`tuft-${decor}`, 0.12, (v) => {
   if (decor === 'trees') v.box(0, 0, 0, 1, 3, 1, 0x4fa83a).set(0, 3, 0, WHITE).set(1, 3, 0, 0xffe14d).set(-1, 3, 0, 0xff8cc6).box(2, 0, 1, 1, 2, 1, 0x4fa83a).box(-2, 0, -1, 1, 2, 1, 0x4fa83a);
   else if (decor === 'pines') v.box(-2, 0, -2, 4, 2, 4, 0xdbe9fa).box(-1, 2, -1, 2, 1, 2, WHITE);
   else if (decor === 'cacti') v.box(-1, 0, -1, 3, 2, 3, 0xc98f45).box(2, 0, 0, 2, 1, 2, 0xdba45c);
+  else if (decor === 'jungle') v.box(0, 0, 0, 1, 5, 1, 0x5fbf4a).box(2, 0, 1, 1, 3, 1, 0x3f9a3c).box(-2, 0, -1, 1, 4, 1, 0x4fa83a).set(0, 5, 0, 0xff7a3a).set(-2, 4, -1, 0xffe14d);
   else v.box(-2, 0, -1, 4, 2, 3, 0x6d617f).set(0, 2, 0, 0x7d7090);
 });
 
@@ -501,6 +522,7 @@ const STONE: Record<string, [number, number, number]> = {
   pines: [0x7fbfe8, 0xa6daf7, 0xffffff],
   cacti: [0xc9763f, 0xdd8c50, 0xf6d58a],
   crystals: [0x5b4a78, 0x76609a, 0xff8a2a],
+  jungle: [0x94866a, 0xb3a37e, 0x5fa848],
 };
 
 /** Low: jump over it or go around. */
@@ -570,3 +592,91 @@ export const makeRoller = () => mesh(geo('roller', 0.2, (v) => {
     if (Math.hypot(y, z) < 2.8) v.set(x, y, z, Math.floor((x + 40) / 4) & 1 ? 0xff5a4d : WHITE);
   }
 }));
+
+// ---------- Goo Run: pits, planks and ropes ----------
+
+/** The inside of a hole in the road: rock walls and a glowing river far below.
+ *  The road itself is cut open by stage.ts. */
+export const makePit = (len: number, rock: number, lava: boolean) => {
+  const g = new THREE.Group();
+  const h = len / 2;
+  const deep = 8;
+  g.add(mesh(geo(`pit-${len}-${rock}`, 1, (v) => {
+    for (let y = -deep; y < 0; y++) {
+      const c = darker(rock, 0.45 + 0.6 * ((y + deep) / deep));
+      for (let x = -9; x < 9; x++) v.set(x, y, -h - 1, c);
+      for (let z = -h; z < h; z++) v.set(-9, y, z, c).set(8, y, z, c);
+    }
+  }, 0.1), paintMat, false));
+  g.add(mesh(geo(`pit-floor-${len}-${lava}`, 1, (v) => {
+    for (let x = -8; x < 8; x++) for (let z = -h; z < h; z++) v.set(x, -deep, z, lava ? ((x + z) % 3 ? 0xe04a12 : 0xffb03a) : (x * 2 + z) % 5 ? 0x1f7fb8 : 0x7fd0ea);
+  }, 0.08), glowMat, false));
+  g.position.y = -0.03;
+  g.children[0].position.y = -0.03; // just under the road's edge
+  return g;
+};
+
+/** A wobbly wooden bridge for one lane. */
+export const makePlank = (len: number) => mesh(geo(`plank-${len}`, 0.25, (v) => {
+  const n = (len + 1) * 2;
+  for (let z = -n; z < n; z++) {
+    if (z % 4 !== 0) v.box(-4, -1, z, 8, 1, 1, Math.floor(z / 4) & 1 ? 0xa8713c : 0x945f2e);
+    for (const x of [-5, 4]) v.set(x, -1, z, 0xd8b878);
+    if (z % 10 === 0) for (const x of [-5, 4]) v.box(x, 0, z, 1, 4, 1, 0x7a4e2a);
+  }
+  for (let z = -n; z < n; z++) for (const x of [-5, 4]) v.set(x, z % 10 === 0 ? 4 : 3, z, 0xd8b878);
+}));
+
+/** A stone arch over the pit that the ropes hang from. */
+export const makeArch = (decor: string) => mesh(geo(`arch-${decor}`, 0.5, (v) => {
+  const [a, b, top] = STONE[decor];
+  for (const x of [-19, 16]) for (let y = -14; y < 22; y++) v.box(x, y, -1, 3, 1, 3, (y >> 1) & 1 ? a : b);
+  for (let x = -19; x < 19; x++) v.box(x, 20, -1, 1, 3, 3, (x >> 1) & 1 ? a : b).set(x, 23, x % 2 ? 0 : -1, top);
+  v.box(-2, 19, 1, 4, 5, 2, GOLD).box(-1, 21, 3, 1, 1, 1, INK).box(1, 21, 3, 1, 1, 1, INK); // little gold goo face
+}));
+
+/** One rope, 5 long, pointing along +z so it can be aimed and stretched. */
+export const ROPE_LENGTH = 5;
+export const makeRope = () => mesh(geo('rope', 0.125, (v) => {
+  for (let z = 0; z < 40; z++) {
+    v.box(-1, -1, z, 2, 2, 1, (z >> 1) & 1 ? 0xf0cf8a : 0xc99a4e);
+    if (z % 9 === 5) v.set(1, 0, z, 0x5fbf4a).set(2, 0, z, 0x7ed957).set(-2, -1, z + 1, 0x5fbf4a);
+  }
+  v.box(-2, -2, 0, 4, 4, 3, 0xff5a4d); // red knot: grab here
+}));
+
+/** Rescue bubble. */
+export const makeBubble = () => new THREE.Mesh(
+  new THREE.SphereGeometry(1.7, 20, 14),
+  new THREE.MeshPhongMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.35, shininess: 120, specular: 0xffffff, depthWrite: false }),
+);
+
+/** Broken temple walls and torches along the road. */
+export const ruinGeo = () => geo('ruin', 0.25, (v) => {
+  const [a, b, moss] = STONE.jungle;
+  for (let z = -7; z < 7; z++) for (let y = 0; y < 4 - (Math.abs(z * 5) % 3); y++) v.box(-1, y, z, 3, 1, 1, (z + (y & 1)) >> 1 & 1 ? a : b);
+  for (let z = -7; z < 7; z += 3) v.set(0, 4 - (Math.abs(z * 5) % 3), z, moss);
+});
+export const torchGeo = () => geo('torch-post', 0.25, (v) => {
+  const [a, b] = STONE.jungle;
+  for (let y = 0; y < 12; y++) v.box(-1, y, -1, 3, 1, 3, (y >> 1) & 1 ? a : b);
+  v.box(-2, 12, -2, 5, 1, 5, GOLD);
+});
+export const flameGeo = () => geo('flame', 0.25, (v) => v.box(-1, 13, -1, 3, 2, 3, 0xff8a1f).box(0, 15, 0, 1, 2, 1, 0xffe14d).box(0, 13, 1, 1, 2, 1, 0xffe14d), 0.1);
+
+/** Magic floor over a hole: golden blocks, or ice. */
+export const makeDeck = (len: number, gold: boolean) => mesh(geo(`deck-${len}-${gold}`, 0.5, (v) => {
+  for (let x = -8; x < 8; x++) for (let z = -len; z < len; z++) v.set(x, -1, z, gold ? ((x >> 1) + (z >> 1) & 1 ? 0xffc928 : 0xffe680) : (x * 3 + z) % 4 ? 0xb5ebff : 0xffffff);
+  if (gold) for (const x of [-8, 7]) for (let z = -len; z < len; z += 3) v.set(x, 0, z, 0xff8cd9);
+}));
+
+/** Goo Magic: the hero as a goo, still wearing his hat. */
+export function makeGooHero(css: string): GooModel {
+  const g = makeGoo('teal');
+  g.wings?.forEach((w) => (w.visible = false));
+  const C = hex(css);
+  g.body.add(lift(mesh(geo(`goo-hat-${css}`, 0.13, (v) => {
+    v.box(-6, 0, -6, 12, 2, 12, WHITE).box(-5, 2, -5, 10, 2, 10, C).box(-3, 4, -3, 6, 1, 6, C).box(-1, 5, -1, 2, 2, 2, WHITE);
+  })), 1.12, 1));
+  return g;
+}

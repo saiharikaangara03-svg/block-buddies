@@ -41,7 +41,7 @@ function boot(): void {
       paused = false;
       screens.close();
       hud.show(false);
-      hud.show(true, which === 'fort');
+      hud.show(true);
       (which === 'fort' ? run : fort).clear();
       game = which === 'fort' ? fort : run;
       game.start(mode, getHeroColor());
@@ -82,7 +82,7 @@ function boot(): void {
   }
 
   hud.onPause = pause;
-  hud.onAvalanche = () => fort.avalanche();
+  hud.onAvalanche = () => (game === run ? run.cast() : fort.avalanche());
   run.onOver = fort.onOver = (r) => {
     hud.show(false);
     backToTitle();
@@ -96,6 +96,10 @@ function boot(): void {
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.repeat) return;
+    if (game === run && !paused && (e.code === 'KeyM' || e.code === 'KeyE')) {
+      run.cast();
+      return;
+    }
     const move = game === run && !paused ? KEYS[e.code] : undefined;
     if (move && run.state !== 'choose') {
       e.preventDefault();

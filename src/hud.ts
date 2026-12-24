@@ -36,6 +36,8 @@ export class Hud {
   private white = el('div.white');
   private chooser = el('div.screen.choose');
   private ava: HTMLButtonElement;
+  private avaText = el('b', 'AVALANCHE');
+  private avaPic = el('span');
   private timers = {} as Record<Timed, { box: HTMLElement; fill: HTMLElement }>;
   private lastWave = '';
   private lastScore = -1;
@@ -43,7 +45,7 @@ export class Hud {
   private offered: Upgrade[] = [];
 
   constructor(muteButton: HTMLElement) {
-    this.ava = button(el('span.ava-in', thumb('charge'), el('b', 'AVALANCHE')), 'ava', () => this.onAvalanche());
+    this.ava = button(el('span.ava-in', this.avaPic, this.avaText), 'ava', () => this.onAvalanche());
     this.ava.setAttribute('aria-label', 'Avalanche');
     const pause = button(icon('pause'), 'round', () => this.onPause());
     pause.setAttribute('aria-label', 'Pause');
@@ -62,10 +64,9 @@ export class Hud {
     this.root.hidden = true;
   }
 
-  /** `avalanche`: only the fort game has that button. */
-  show(on: boolean, avalanche = true): void {
+  show(on: boolean): void {
     this.root.hidden = !on;
-    this.ava.hidden = !avalanche;
+    this.setPower('charge', 'AVALANCHE');
     this.rival.hidden = true;
     if (on) return;
     for (const e of [this.center, this.shouts, this.pops, this.mess]) e.replaceChildren();
@@ -101,6 +102,18 @@ export class Hud {
     this.boss.classList.toggle('on', frac !== null);
     if (name) this.bossName.textContent = name;
     this.bossFill.style.transform = `scaleX(${frac ?? 0})`;
+  }
+
+  /** What the big round button does: the Avalanche, or the magic you picked. */
+  setPower(pic: Id, label: string): void {
+    this.avaPic.replaceChildren(thumb(pic));
+    this.avaText.textContent = label;
+    this.ava.setAttribute('aria-label', label);
+  }
+
+  /** Tints the edges of the screen while magic is on. */
+  glow(color: string | null): void {
+    this.root.style.setProperty('--glow', color ?? 'transparent');
   }
 
   /** The next player to beat on the leaderboard. */
@@ -201,7 +214,7 @@ export class Hud {
 
   // ---------- treasure ----------
 
-  choose(offer: Upgrade[], lv: Levels, done: (id: Id | null) => void): void {
+  choose(offer: Upgrade[], lv: Levels, done: (id: Id | null) => void, title = 'Pick a treasure!'): void {
     if (!offer.length) {
       done(null);
       return;
@@ -221,7 +234,7 @@ export class Hud {
       c.style.setProperty('--c', u.color);
       return c;
     });
-    this.chooser.replaceChildren(el('h2', 'Pick a treasure!'), el('div.cards', ...cards));
+    this.chooser.replaceChildren(el('h2', title), el('div.cards', ...cards));
     // a short pause, so a finger still tapping goos doesn't choose by accident
     this.chooser.classList.add('on', 'wait');
     setTimeout(() => this.chooser.classList.remove('wait'), 550);

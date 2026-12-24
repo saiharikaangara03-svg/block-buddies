@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { LANES } from './config';
-import { cloudGeo, crystalGeo, decorGeo, glowMat, makeFort, mesh, paintMat, tuftGeo, type Fort } from './models';
+import { cloudGeo, crystalGeo, decorGeo, flameGeo, glowMat, makeFort, mesh, paintMat, ruinGeo, torchGeo, tuftGeo, type Fort } from './models';
 import { Vox } from './voxel';
 import { WORLDS, type World } from './worlds';
 
@@ -29,6 +29,30 @@ function heightAt(x: number, z: number): number {
   const h = side + back + behind;
   return h > 0 ? Math.max(0, Math.min(9, Math.round(h + wave * 0.8))) : 0;
 }
+
+/** Holes in Goo Run's road: [z of the far edge, z of the near edge] each. */
+const MAX_HOLES = 6;
+const holes = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector2(1, -1)) };
+
+/** Makes a material that simply isn't drawn inside the holes. A tiny extra test
+ *  runs on the graphics card for every pixel: "am I over a hole? then skip me". */
+function withHoles<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.holes = holes;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoad;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 roadAt = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        roadAt = instanceMatrix * roadAt;
+      #endif
+      vRoad = (modelMatrix * roadAt).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vRoad;
+      uniform vec2 holes[${MAX_HOLES}];`).replace('void main() {', `void main() {
+      if (abs(vRoad.x) < 7.97) for (int i = 0; i < ${MAX_HOLES}; i++) if (vRoad.z > holes[i].x && vRoad.z < holes[i].y) discard;`);
+  };
+  return m;
+}
+const roadMat = withHoles(paintMat.clone());
 
 const MAX_BITS = 420;
 const ROAD = 48; // length of one piece of running road
@@ -208,8 +232,14 @@ export class Stage {
       const cz = Math.round(-Math.cos(a) * (19 + r() * 4)) - 4;
       const tall = 4 + Math.floor(r() * 4);
       const flat = w.decor === 'cacti';
+      const temple = w.decor === 'jungle'; // stepped pyramids with a golden top
       for (let y = 0; y < tall; y++) {
         const rad = flat ? 4 - (y > tall / 2 ? 1 : 0) : Math.ceil((tall - y) * 0.75);
+        if (temple) {
+          const step = tall + 2 - y;
+          v.box(cx - step, y, cz - step, step * 2, 1, step * 2, y === tall - 1 ? w.far[1] : y & 1 ? w.far[0] : 0x8f8260);
+          continue;
+        }
         const cap = flat ? y % 3 === 2 : y > tall - 3 && tall > 4;
         v.box(cx - rad, y, cz - rad, rad * 2, 1, rad * 2, w.far[cap ? 1 : 0]);
       }
@@ -296,16 +326,27 @@ export class Stage {
     while (spots.length < 26) spots.push({ x: (r() < 0.5 ? -1 : 1) * (8 + r() * 15), z: r() * ROAD, s: 0.8 + r() * 0.6, a: r() * 6 });
     const tufts: Spot[] = [];
     while (tufts.length < 34) tufts.push({ x: (r() < 0.5 ? -1 : 1) * (5.2 + r() * 4), z: r() * ROAD, s: 0.8 + r() * 0.7, a: r() * 6 });
+    // the temple road has broken walls and torches beside it
+    const ruins: Spot[] = [];
+    const torches: Spot[] = [];
+    for (const s of [-1, 1]) {
+      for (let z = 3; z < ROAD; z += 6) if (r() < 0.7) ruins.push({ x: s * 4.7, z, s: 1, a: 0 });
+      for (let z = s > 0 ? 6 : 18; z < ROAD; z += 24) torches.push({ x: s * 5.6, z, s: 1, a: 0 });
+    }
     const shapes = decorGeo[w.decor]();
     this.roadBits = [0, 1, 2].map((i) => {
       const piece = new THREE.Group();
-      const m = mesh(g, paintMat, false);
+      const m = mesh(g, roadMat, false);
       m.receiveShadow = true;
       piece.add(m);
       shapes.forEach((s, k) => this.scatter(piece, s, paintMat, spots.filter((_p, j) => j % shapes.length === k), true, height));
       if (w.decor === 'crystals') this.scatter(piece, crystalGeo(), glowMat, spots.filter((_p, j) => j % 2 === 0).map((p) => ({ ...p, x: p.x + 1.3 })), false, height);
-      this.scatter(piece, tuftGeo(w.decor), paintMat, tufts, false, height);
-      this.scatter(piece, dashGeo, dashMat, dashes, false, () => 0.02);
+      this.scatter(piece, tuftGeo(w.decor), roadMat, tufts, false, height);
+      if (w.decor === 'jungle') {
+        this.scatter(piece, ruinGeo(), roadMat, ruins, true, () => 0);
+        this.scatter(piece, torchGeo(), roadMat, torches, true, () => 0);
+        this.scatter(piece, flameGeo(), flameMat, torches, false, () => 0);
+      } else this.scatter(piece, dashGeo, dashMat, dashes, false, () => 0.02);
       piece.position.z = 14 - ROAD * (i + 1);
       this.road.add(piece);
       return piece;
@@ -554,6 +595,11 @@ export class Stage {
     }
   }
 
+  /** Tell the road where its holes are (called every frame by Goo Run). */
+  setHoles(list: [number, number][]): void {
+    holes.value.forEach((h, i) => (list[i] ? h.set(list[i][0] - 0.02, list[i][1] + 0.02) : h.set(1, -1)));
+  }
+
   /** White lines rushing past at the sides, like in a racing game. */
   private moveStreaks(dt: number): void {
     const show = Math.min(1, Math.max(0, (this.roadSpeed - 11) / 10));
@@ -611,7 +657,8 @@ const tmpC = new THREE.Color();
 const ndc = new THREE.Vector2();
 const ray = new THREE.Raycaster();
 const dashGeo = new THREE.BoxGeometry(0.14, 0.03, 1.7);
-const dashMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const dashMat = withHoles(new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const flameMat = withHoles(glowMat.clone());
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
 
 function skyTexture(w: World): THREE.Texture {
