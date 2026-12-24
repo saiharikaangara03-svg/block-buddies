@@ -6,6 +6,8 @@
 // The fort stands at z = 0 and goos walk toward it from far away (z = -31).
 
 export type Mode = 'easy' | 'hard';
+/** The two games: Goo Run (move or get bonked!) and Fort Defence. */
+export type GameId = 'run' | 'fort';
 
 /** The three paths goos can take: left, middle, right. */
 export const LANES = [-5, 0, 5];
@@ -105,4 +107,35 @@ export const GOO_INFO: Partial<Record<GooKind, { name: string; tip: string }>> =
   splitter: { name: 'Splitter Goo', tip: 'He breaks into two!' },
   big: { name: 'Big Goo', tip: 'He needs three hits!' },
   digger: { name: 'Digger Goo', tip: 'Wait for him to pop up!' },
+};
+
+// ---------- Goo Run ----------
+
+/** Where the three running lanes are (x). */
+export const RUN_LANES = [-2.4, 0, 2.4];
+
+export const HERO_MOVES = {
+  JUMP: 10.4, // take-off speed
+  GRAVITY: 28,
+  SIDE: 17, // how fast he slides over to the next lane
+  DUCK: 0.7, // seconds
+};
+
+export interface RunTuning {
+  hearts: number;
+  speed: number; // units per second at the start
+  speedPerWorld: number;
+  speedMax: number;
+  gap: number; // seconds between obstacles at the start ...
+  gapStep: number; // ... shrinks by this much each world ...
+  gapMin: number; // ... but never below this
+  length: number; // seconds of running before the King
+  kingHp: number;
+  kingGap: number; // seconds between the King's attacks
+  safe: number; // seconds you can't be hurt after a bonk
+}
+
+export const RUN: Record<Mode, RunTuning> = {
+  easy: { hearts: 4, speed: 10, speedPerWorld: 1.5, speedMax: 24, gap: 1.95, gapStep: 0.17, gapMin: 0.72, length: 38, kingHp: 26, kingGap: 2.1, safe: 1.8 },
+  hard: { hearts: 3, speed: 15, speedPerWorld: 2, speedMax: 30, gap: 1.15, gapStep: 0.11, gapMin: 0.56, length: 42, kingHp: 40, kingGap: 1.45, safe: 1.3 },
 };

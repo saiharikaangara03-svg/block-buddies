@@ -1,19 +1,21 @@
 // The full-screen menus: title, pause, game over (type your name) and scores.
 
-import type { Mode } from './config';
+import type { GameId, Mode } from './config';
 import { button, el, icon } from './dom';
 import { isMuted, sfx, toggleMute } from './audio';
 import { fetchTopScores, saveErrorKind, submitScore, type ScoreEntry, useMock } from './leaderboard';
 import { checkName, cleanName, HERO_COLORS, NAME_MAX } from './names';
-import { getHeroColor, getLastName, setHeroColor, setLastName } from './prefs';
+import { getGame, getHeroColor, getLastName, setGame, setHeroColor, setLastName } from './prefs';
 import type { Result } from './game';
 
 export interface ScreenActions {
-  play(mode: Mode): void;
+  play(game: GameId, mode: Mode): void;
   home(): void;
   resume(): void;
   recolor(color: string): void;
 }
+
+const GAME_NAMES: Record<GameId, string> = { run: 'Goo Run', fort: 'Fort' };
 
 const muteButtons: HTMLButtonElement[] = [];
 
@@ -84,11 +86,11 @@ export class Screens {
     this.root.replaceChildren();
   }
 
-  private async fill(box: HTMLElement, mode: Mode, mine?: string): Promise<void> {
+  private async fill(box: HTMLElement, game: GameId, mode: Mode, mine?: string): Promise<void> {
     const t = this.token;
     box.replaceChildren(el('p.note', 'Loading…'));
     try {
-      const top = await fetchTopScores(mode, 10);
+      const top = await fetchTopScores(`${game}-${mode}`, 10);
       if (t !== this.token) return;
       box.replaceChildren(scoreList(top, mine));
       if (mine && !top.some((e) => e.id === mine)) box.append(el('p.note', 'Saved! Beat the Top 10 to get on the board.'));
@@ -98,23 +100,39 @@ export class Screens {
   }
 
   title(): void {
+    let game = getGame();
+    const tips: Record<GameId, string> = { run: 'Dodge, jump and duck. Stomp the goos!', fort: 'Throw snowballs. Protect the fort!' };
+    const tip = el('p.tip', tips[game]);
+    const tabs = (['run', 'fort'] as GameId[]).map((g) => {
+      const b = button(GAME_NAMES[g], g === game ? 'tab.on' : 'tab', () => {
+        game = g;
+        setGame(g);
+        sfx.click();
+        tip.textContent = tips[g];
+        tabs.forEach((x) => x.classList.toggle('on', x === b));
+      });
+      return b;
+    });
     this.open('title',
       el('div.logo', el('h1', 'BLOCK BUDDIES'), el('p', 'vs. the GOO')),
       el('div.menu',
+        el('div.pick', el('div.row', ...tabs), tip),
         el('div.row',
-          button('EASY', 'big', () => (sfx.click(), this.act.play('easy'))),
-          button('HARD', 'big.red', () => (sfx.click(), this.act.play('hard')))),
-        el('div.row', swatches((c) => this.act.recolor(c)), button('Top scores', 'blue', () => (sfx.click(), this.scores('easy'))), muteButton())),
+          button('EASY', 'big', () => (sfx.click(), this.act.play(game, 'easy'))),
+          button('HARD', 'big.red', () => (sfx.click(), this.act.play(game, 'hard')))),
+        el('div.row', swatches((c) => this.act.recolor(c)), button('Top scores', 'blue', () => (sfx.click(), this.scores(game, 'easy'))), muteButton())),
     );
   }
 
-  scores(mode: Mode): void {
+  scores(game: GameId, mode: Mode): void {
     const box = el('div.listbox');
-    const tab = (m: Mode, label: string) => button(label, m === mode ? 'tab.on' : 'tab', () => (sfx.click(), this.scores(m)));
+    const tab = (g: GameId, m: Mode, label: string, on: boolean) => button(label, on ? 'tab.on' : 'tab', () => (sfx.click(), this.scores(g, m)));
     this.open('scores.dim',
-      el('div.panel', el('h2', 'Top scores'), el('div.row', tab('easy', 'Easy'), tab('hard', 'Hard')), box),
+      el('div.panel', el('h2', 'Top scores'), 
+        el('div.row', tab('run', mode, GAME_NAMES.run, game === 'run'), tab('fort', mode, GAME_NAMES.fort, game === 'fort')),
+        el('div.row', tab(game, 'easy', 'Easy', mode === 'easy'), tab(game, 'hard', 'Hard', mode === 'hard')), box),
       button('Home', 'blue', () => (sfx.click(), this.title())));
-    void this.fill(box, mode);
+    void this.fill(box, game, mode);
   }
 
   pause(): void {
@@ -139,7 +157,7 @@ export class Screens {
     };
     const box = el('div.listbox');
 
-    const save = button(r.score > 0 ? 'Save score' : 'Splat a goo first!', 'big', () => {
+    const save = button(r.score > 0 ? 'Save score' : 'Score a point first!', 'big', () => {
       if (saved) return;
       const name = input.value.trim();
       const problem = checkName(name);
@@ -154,12 +172,12 @@ export class Screens {
       input.disabled = save.disabled = true;
       save.textContent = 'Saving…';
       const t = this.token;
-      submitScore(r.mode, { name, color: getHeroColor(), score: Math.min(100000, r.score) }).then(
+      submitScore(`${r.game}-${r.mode}`, { name, color: getHeroColor(), score: Math.min(100000, r.score) }).then(
         (id) => {
           if (t !== this.token) return;
           save.textContent = 'Saved!';
           sfx.saved();
-          void this.fill(box, r.mode, id);
+          void this.fill(box, r.game, r.mode, id);
         },
         (err: unknown) => {
           // Say *why* it failed, and leave the full error in the browser console (F12)
@@ -189,14 +207,14 @@ export class Screens {
     refresh();
 
     this.open('over.dim',
-      el('div.headline', el('h2', 'Great job!'), el('p', `Wave ${r.wave} · ${r.splats} goos splatted · ${r.score} points`)),
+      el('div.headline', el('h2', 'Great job!'), el('p', r.summary)),
       el('div.two',
         el('div.panel', el('h3', 'Type your hero name'), input, hint, swatches((c) => this.act.recolor(c)), save),
-        el('div.panel', el('h3', `Top scores · ${r.mode === 'hard' ? 'Hard' : 'Easy'}`), box, useMock ? el('p.hint', 'Practice scoreboard (test mode)') : null)),
+        el('div.panel', el('h3', `${GAME_NAMES[r.game]} · ${r.mode === 'hard' ? 'Hard' : 'Easy'}`), box, useMock ? el('p.hint', 'Practice scoreboard (test mode)') : null)),
       el('div.row',
-        button('Play again', 'big', () => (sfx.click(), this.act.play(r.mode))),
+        button('Play again', 'big', () => (sfx.click(), this.act.play(r.game, r.mode))),
         button('Home', 'blue', () => (sfx.click(), this.act.home()))),
     );
-    void this.fill(box, r.mode);
+    void this.fill(box, r.game, r.mode);
   }
 }

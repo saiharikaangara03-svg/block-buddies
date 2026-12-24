@@ -2,12 +2,14 @@
 // Avalanche button and the treasure cards. It's plain HTML over the 3D canvas,
 // so it stays sharp and is styled in style.css.
 
-import type { GooKind, Mode } from './config';
+import type { GooKind } from './config';
 import { button, el, icon } from './dom';
 import { thumb } from './thumbs';
-import { UPGRADES, type Upgrade, type UpgradeId } from './upgrades';
+import type { Upgrade } from './upgrades';
 
-type Timed = 'triple' | 'giant' | 'freeze';
+type Timed = 'triple' | 'giant' | 'freeze' | 'star' | 'magnet';
+type Id = Upgrade['id'];
+type Levels = Partial<Record<Id, number>>;
 
 export class Hud {
   readonly root = el('div.hud');
@@ -36,7 +38,7 @@ export class Hud {
   private timers = {} as Record<Timed, { box: HTMLElement; fill: HTMLElement }>;
   private lastWave = '';
   private lastScore = -1;
-  private choosing: ((id: UpgradeId | null) => void) | null = null;
+  private choosing: ((id: Id | null) => void) | null = null;
   private offered: Upgrade[] = [];
 
   constructor(muteButton: HTMLElement) {
@@ -45,7 +47,7 @@ export class Hud {
     const pause = button(icon('pause'), 'round', () => this.onPause());
     pause.setAttribute('aria-label', 'Pause');
     const timers = el('div.timers');
-    for (const k of ['triple', 'giant', 'freeze'] as Timed[]) {
+    for (const k of ['triple', 'giant', 'freeze', 'star', 'magnet'] as Timed[]) {
       const fill = el('i');
       const box = el('div.timer', thumb(k), el('div.bar', fill));
       timers.append(box);
@@ -59,8 +61,10 @@ export class Hud {
     this.root.hidden = true;
   }
 
-  show(on: boolean): void {
+  /** `avalanche`: only the fort game has that button. */
+  show(on: boolean, avalanche = true): void {
     this.root.hidden = !on;
+    this.ava.hidden = !avalanche;
     if (on) return;
     for (const e of [this.center, this.shouts, this.pops, this.mess]) e.replaceChildren();
     this.card.classList.remove('on');
@@ -86,8 +90,7 @@ export class Hud {
     this.hearts.setAttribute('aria-label', `${n} hearts`);
   }
 
-  setWave(n: number, mode: Mode, done: number): void {
-    const label = mode === 'hard' ? `WAVE ${n} HARD` : `WAVE ${n}`;
+  setWave(label: string, done: number): void {
     if (label !== this.lastWave) this.waveName.textContent = this.lastWave = label;
     this.waveFill.style.transform = `scaleX(${Math.min(1, done)})`;
   }
@@ -112,17 +115,18 @@ export class Hud {
     }
   }
 
-  setTimers(left: Record<Timed, number>, max: Record<Timed, number>): void {
+  setTimers(left: Partial<Record<Timed, number>>, max: Partial<Record<Timed, number>>): void {
     for (const k of Object.keys(this.timers) as Timed[]) {
       const t = this.timers[k];
-      t.box.classList.toggle('on', left[k] > 0);
-      if (left[k] > 0) t.fill.style.transform = `scaleX(${left[k] / max[k]})`;
+      const l = left[k] ?? 0;
+      t.box.classList.toggle('on', l > 0);
+      if (l > 0) t.fill.style.transform = `scaleX(${Math.min(1, l / (max[k] ?? 1))})`;
     }
   }
 
   /** Little pictures of the upgrades you own, with stars for their level. */
-  setLoot(lv: Record<UpgradeId, number>): void {
-    this.loot.replaceChildren(...UPGRADES.filter((u) => u.id !== 'heart' && lv[u.id] > 0).map((u) => {
+  setLoot(all: Upgrade[], lv: Levels): void {
+    this.loot.replaceChildren(...all.filter((u) => u.id !== 'heart' && (lv[u.id] ?? 0) > 0).map((u) => {
       const box = el('div.lootbox', thumb(u.id), el('b', String(lv[u.id])));
       box.title = u.name;
       return box;
@@ -189,7 +193,7 @@ export class Hud {
 
   // ---------- treasure ----------
 
-  choose(offer: Upgrade[], lv: Record<UpgradeId, number>, done: (id: UpgradeId | null) => void): void {
+  choose(offer: Upgrade[], lv: Levels, done: (id: Id | null) => void): void {
     if (!offer.length) {
       done(null);
       return;
@@ -197,7 +201,7 @@ export class Hud {
     this.offered = offer;
     this.choosing = done;
     const cards = offer.map((u) => {
-      const have = lv[u.id];
+      const have = lv[u.id] ?? 0;
       const stars = el('div.stars');
       if (u.max < 10) for (let i = 0; i < u.max; i++) {
         const s = icon('star');
@@ -220,7 +224,7 @@ export class Hud {
     if (this.choosing && this.offered[i] && !this.chooser.classList.contains('wait')) this.pickCard(this.offered[i].id);
   }
 
-  private pickCard(id: UpgradeId): void {
+  private pickCard(id: Id): void {
     if (this.chooser.classList.contains('wait')) return;
     const done = this.choosing;
     this.closeChooser();

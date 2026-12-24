@@ -13,6 +13,8 @@ export function pathX(lane: number, z: number): number {
   return LANES[lane] + Math.sin(z * 0.24 + lane * 2.1) * 1.3 * Math.min(1, -z / 12);
 }
 
+interface Spot { x: number; z: number; s: number; a: number }
+
 function rng(seed: number): () => number {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) & 0xfffffff) / 0x10000000;
@@ -29,19 +31,28 @@ function heightAt(x: number, z: number): number {
 }
 
 const MAX_BITS = 420;
+const ROAD = 48; // length of one piece of running road
+
+export type View = 'title' | 'play' | 'run';
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 160);
   readonly fort: Fort;
-  view: 'title' | 'play' = 'title';
+  view: View = 'title';
+  /** Goo Run: the hero's x (the camera follows) and how fast the road slides by. */
+  followX = 0;
+  roadSpeed = 0;
   world = -1;
 
   private canvas: HTMLCanvasElement;
   private sun = new THREE.DirectionalLight();
   private sky = new THREE.HemisphereLight();
-  private place = new THREE.Group();
+  private place = new THREE.Group(); // mountains, clouds, weather: always there
+  private field = new THREE.Group(); // the fort's battlefield
+  private road = new THREE.Group(); // Goo Run's endless road
+  private roadBits: THREE.Group[] = [];
   private owned: { dispose(): void }[] = [];
   private clouds: THREE.Object3D[] = [];
   private weather!: THREE.Points;
@@ -84,7 +95,7 @@ export class Stage {
     this.sun.shadow.bias = -0.0005;
     this.sun.position.set(-14, 30, 6);
     this.sun.target.position.set(0, 0, -11);
-    this.scene.add(this.sun, this.sun.target, this.sky, this.place);
+    this.scene.add(this.sun, this.sun.target, this.sky, this.place, this.field, this.road);
 
     this.fort = makeFort();
     this.fort.root.traverse((o) => (o.receiveShadow = true));
@@ -127,6 +138,8 @@ export class Stage {
     this.owned.forEach((o) => o.dispose());
     this.owned = [];
     this.place.clear();
+    this.field.clear();
+    this.road.clear();
     this.clouds = [];
     this.lava = null;
 
@@ -141,6 +154,7 @@ export class Stage {
     this.buildGround(w);
     this.buildMountains(w);
     this.buildDecor(w);
+    this.buildRoad(w);
     this.buildWeather(w);
   }
 
@@ -164,7 +178,7 @@ export class Stage {
     }
     const m = mesh(this.keep(v.geometry(1, 0.035)), paintMat, false);
     m.receiveShadow = true;
-    this.place.add(m);
+    this.field.add(m);
 
     if (w.decor === 'crystals') {
       // glowing lava streams between the paths
@@ -175,7 +189,7 @@ export class Stage {
       }
       this.lava = mesh(this.keep(l.geometry(1, 0.1)), glowMat, false);
       this.lava.scale.y = 0.08;
-      this.place.add(this.lava);
+      this.field.add(this.lava);
     }
   }
 
@@ -201,7 +215,7 @@ export class Stage {
 
   private buildDecor(w: World): void {
     const r = rng(97 + this.world * 13);
-    const spots: { x: number; z: number; s: number; a: number }[] = [];
+    const spots: Spot[] = [];
     for (let tries = 0; spots.length < 44 && tries < 600; tries++) {
       const x = (r() * 2 - 1) * 30;
       const z = -46 + r() * 66;
@@ -210,25 +224,12 @@ export class Stage {
       if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3)) continue;
       spots.push({ x, z, s: 0.85 + r() * 0.6, a: Math.floor(r() * 4) * (Math.PI / 2) });
     }
-    const scatter = (g: THREE.BufferGeometry, m: THREE.Material, list: typeof spots, shadow: boolean) => {
-      const im = this.keep(new THREE.InstancedMesh(g, m, list.length));
-      const o = new THREE.Object3D();
-      list.forEach((p, i) => {
-        o.position.set(p.x, heightAt(p.x, p.z), p.z);
-        o.rotation.y = p.a;
-        o.scale.setScalar(p.s);
-        o.updateMatrix();
-        im.setMatrixAt(i, o.matrix);
-      });
-      im.castShadow = shadow;
-      im.computeBoundingSphere();
-      this.place.add(im);
-    };
+    const scatter = (g: THREE.BufferGeometry, m: THREE.Material, list: Spot[], shadow: boolean) => this.scatter(this.field, g, m, list, shadow, heightAt);
     const shapes = decorGeo[w.decor]();
     shapes.forEach((g, i) => scatter(g, paintMat, spots.filter((_s, k) => k % shapes.length === i), true));
     if (w.decor === 'crystals') scatter(crystalGeo(), glowMat, spots.filter((_s, k) => k % 2 === 0).map((s) => ({ ...s, x: s.x + 1.4, s: s.s * 0.9 })), false);
 
-    const tufts: typeof spots = [];
+    const tufts: Spot[] = [];
     while (tufts.length < 70) {
       const x = (r() * 2 - 1) * 13;
       const z = -38 + r() * 35;
@@ -246,6 +247,71 @@ export class Stage {
         this.place.add(c);
       }
     }
+  }
+
+  /** Plant copies of one shape in many spots (one draw call for all of them). */
+  private scatter(into: THREE.Group, g: THREE.BufferGeometry, m: THREE.Material, list: Spot[], shadow: boolean, height: (x: number, z: number) => number): void {
+    const im = this.keep(new THREE.InstancedMesh(g, m, list.length));
+    const o = new THREE.Object3D();
+    list.forEach((p, i) => {
+      o.position.set(p.x, height(p.x, p.z), p.z);
+      o.rotation.y = p.a;
+      o.scale.setScalar(p.s);
+      o.updateMatrix();
+      im.setMatrixAt(i, o.matrix);
+    });
+    im.castShadow = shadow;
+    im.computeBoundingSphere();
+    into.add(im);
+  }
+
+  /** Goo Run's road: the same piece three times in a row. When a piece slides
+   *  behind the camera it jumps to the front, like a treadmill. */
+  private buildRoad(w: World): void {
+    const turn = (Math.PI * 2) / ROAD; // whole waves per piece, so the ends match up
+    const height = (x: number, z: number) => {
+      const side = (Math.abs(x) - 7.5) * 0.5;
+      return side > 0 ? Math.max(0, Math.min(8, Math.round(side + Math.sin(z * turn * 3 + x * 0.5) + Math.cos(z * turn * 2 - x * 0.3) * 0.8))) : 0;
+    };
+    const v = new Vox();
+    for (let x = -26; x < 26; x++) for (let z = 0; z < ROAD; z++) {
+      const h = height(x + 0.5, z + 0.5);
+      const on = Math.abs(x + 0.5) < 4;
+      const alt = (Math.floor(x / 2) + Math.floor(z / 2)) & 1;
+      const c = Math.abs(x + 0.5) === 4.5 ? w.dirt : on ? w.path[alt] : w.ground[alt];
+      v.set(x, h - 1, z, c);
+      for (let y = Math.max(-1, h - 3); y < h - 1; y++) v.set(x, y, z, w.dirt);
+    }
+    const g = this.keep(v.geometry(1, 0.035));
+    const dashes: Spot[] = [];
+    for (let z = 1; z < ROAD; z += 4) for (const x of [-1.2, 1.2]) dashes.push({ x, z, s: 1, a: 0 });
+    const r = rng(7 + this.world);
+    const spots: Spot[] = [];
+    while (spots.length < 26) spots.push({ x: (r() < 0.5 ? -1 : 1) * (8 + r() * 15), z: r() * ROAD, s: 0.8 + r() * 0.6, a: r() * 6 });
+    const tufts: Spot[] = [];
+    while (tufts.length < 34) tufts.push({ x: (r() < 0.5 ? -1 : 1) * (5.2 + r() * 4), z: r() * ROAD, s: 0.8 + r() * 0.7, a: r() * 6 });
+    const shapes = decorGeo[w.decor]();
+    this.roadBits = [0, 1, 2].map((i) => {
+      const piece = new THREE.Group();
+      const m = mesh(g, paintMat, false);
+      m.receiveShadow = true;
+      piece.add(m);
+      shapes.forEach((s, k) => this.scatter(piece, s, paintMat, spots.filter((_p, j) => j % shapes.length === k), true, height));
+      if (w.decor === 'crystals') this.scatter(piece, crystalGeo(), glowMat, spots.filter((_p, j) => j % 2 === 0).map((p) => ({ ...p, x: p.x + 1.3 })), false, height);
+      this.scatter(piece, tuftGeo(w.decor), paintMat, tufts, false, height);
+      this.scatter(piece, dashGeo, dashMat, dashes, false, () => 0.02);
+      piece.position.z = 14 - ROAD * (i + 1);
+      this.road.add(piece);
+      return piece;
+    });
+    this.showParts();
+  }
+
+  /** Only the scenery for the current game is drawn. */
+  private showParts(): void {
+    const run = this.view === 'run';
+    this.road.visible = run;
+    this.field.visible = this.fort.root.visible = !run;
   }
 
   private buildWeather(w: World): void {
@@ -320,9 +386,11 @@ export class Stage {
 
   // ---------- camera ----------
 
-  setView(view: 'title' | 'play', instant = false): void {
+  setView(view: View, instant = false): void {
     if (view === this.view && !instant) return;
+    if ((view === 'run') !== (this.view === 'run')) instant = true; // different place: cut, don't fly
     this.view = view;
+    this.showParts();
     this.camFrom.copy(this.camera.position);
     this.camLookFrom.copy(this.camLook);
     this.camT = instant ? 1 : 0;
@@ -341,7 +409,7 @@ export class Stage {
 
   private aimCamera(dt: number): void {
     const tall = this.camera.aspect < 1; // phone held upright
-    const wantFov = tall ? 62 : 50;
+    const wantFov = tall ? 62 : this.view === 'run' ? 56 : 50;
     if (this.camera.fov !== wantFov) {
       this.camera.fov = wantFov;
       this.camera.updateProjectionMatrix();
@@ -353,6 +421,10 @@ export class Stage {
       const far = tall ? 17 : 13;
       pos.set(Math.sin(a) * far, tall ? 5.5 : 4.6, -Math.cos(a) * far);
       look.set(0, tall ? 2.6 : 2.4, 0);
+    } else if (this.view === 'run') {
+      const k = tall ? 1.35 : 1;
+      pos.set(this.followX * 0.65, 5.4 * k, 7.6 * k);
+      look.set(this.followX * 0.5, tall ? 0.6 : 1.1, -8);
     } else {
       // step back far enough that all three paths fit across the screen
       const half = Math.tan(THREE.MathUtils.degToRad(wantFov / 2)) * this.camera.aspect;
@@ -422,6 +494,10 @@ export class Stage {
       this.fort.mat.emissive.setRGB(this.fortFlash * 1.4, 0, 0);
       this.fort.root.position.x = Math.sin(this.t * 70) * this.fortFlash * 0.15;
     }
+    if (this.roadSpeed) for (const p of this.roadBits) {
+      p.position.z += this.roadSpeed * dt;
+      if (p.position.z > 14) p.position.z -= ROAD * 3;
+    }
     if (this.lava) this.lava.position.y = Math.sin(this.t * 1.5) * 0.02;
     glowMat.color.setScalar(0.9 + Math.sin(this.t * 4) * 0.1);
 
@@ -438,6 +514,7 @@ export class Stage {
       }
       b.v.y -= b.grav * dt;
       b.p.addScaledVector(b.v, dt);
+      b.p.z += this.roadSpeed * dt;
       if (b.p.y < 0.08) {
         b.p.y = 0.08;
         b.v.multiplyScalar(0.5);
@@ -507,6 +584,8 @@ const tmpB = new THREE.Vector3();
 const tmpC = new THREE.Color();
 const ndc = new THREE.Vector2();
 const ray = new THREE.Raycaster();
+const dashGeo = new THREE.BoxGeometry(0.14, 0.03, 1.7);
+const dashMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
 
 function skyTexture(w: World): THREE.Texture {

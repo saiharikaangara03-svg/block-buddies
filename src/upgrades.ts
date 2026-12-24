@@ -5,8 +5,11 @@
 
 export type UpgradeId = 'fast' | 'extra' | 'splash' | 'frost' | 'snowman' | 'pup' | 'ice' | 'crate' | 'heart' | 'charge';
 
+/** Treasures for Goo Run, offered after each King. */
+export type RunUpgradeId = 'jump2' | 'pull' | 'guard' | 'rich' | 'star2' | 'heart';
+
 export interface Upgrade {
-  id: UpgradeId;
+  id: UpgradeId | RunUpgradeId;
   name: string;
   /** One short line per level — short words, so a young reader can manage. */
   tips: string[];
@@ -24,5 +27,14 @@ export const UPGRADES: Upgrade[] = [
   { id: 'ice', name: 'Ice Wall', tips: ['Blocks the paths!', 'Stronger ice!', 'Mega ice!'], max: 3, color: '#3cc4e8' },
   { id: 'crate', name: 'Boom Boxes', tips: ['Hit them. BOOM!', 'More boom boxes!', 'Even more!'], max: 3, color: '#ff5a4d' },
   { id: 'charge', name: 'Snow Power', tips: ['Avalanche fills faster!', 'Even faster!'], max: 2, color: '#52b81a' },
+  { id: 'heart', name: 'Big Heart', tips: ['Get a heart back!'], max: 99, color: '#ff3b6b' },
+];
+
+export const RUN_UPGRADES: Upgrade[] = [
+  { id: 'jump2', name: 'Double Jump', tips: ['Jump again in the air!'], max: 1, color: '#ffb000' },
+  { id: 'pull', name: 'Coin Magnet', tips: ['Coins fly to you!', 'Pulls from far away!'], max: 2, color: '#ff5a4d' },
+  { id: 'guard', name: 'Snow Pup', tips: ['She saves you 1 time!', 'Saves you 2 times!', 'Saves you 3 times!'], max: 3, color: '#8a6bd8' },
+  { id: 'rich', name: 'Gold Rush', tips: ['Coins count double!', 'Coins count triple!'], max: 2, color: '#52b81a' },
+  { id: 'star2', name: 'Longer Star', tips: ['Stay a giant longer!', 'Even longer!'], max: 2, color: '#3a9bf5' },
   { id: 'heart', name: 'Big Heart', tips: ['Get a heart back!'], max: 99, color: '#ff3b6b' },
 ];

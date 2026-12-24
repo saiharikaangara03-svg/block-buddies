@@ -1,9 +1,28 @@
 # Block Buddies vs. the Goo
 
-A 3D blocky browser game: stand on the fort, throw snowballs, and stop the goo monsters.
+A 3D blocky browser game: dodge, jump and stomp your way past the goo monsters, or defend the fort.
 Works on tablets, phones (sideways or upright) and laptops. Scores go to a shared, kid-safe Top 10.
 
-**How to play:** tap a goo to throw at it, or hold your finger down to keep throwing.
+There are two games, picked on the title screen:
+
+### Goo Run
+The hero runs and things come at him. Move, or get bonked!
+
+| Move | Tablet | Keyboard |
+| --- | --- | --- |
+| Change lane | swipe left / right | arrow keys or A / D |
+| Jump | swipe up | up arrow, W or Space |
+| Duck | swipe down | down arrow or S |
+| Throw snow | tap | click, F or Enter |
+
+- **Obstacles:** rocks, walls, logs, rivers, beams, rolling boulders, sliding walls and boom boxes.
+- **Stomp goos** by landing on them. Hop from one to the next for bonus points.
+- **Gifts:** star (become a giant and smash everything), coin magnet, heart.
+- **A King ends every world.** Dodge the red stripes, throw snow, grab the big snowball for a power shot.
+- **Pick a treasure after each King:** Double Jump, Snow Pup, Coin Magnet, Gold Rush, Longer Star, Big Heart.
+
+### Fort
+Tap a goo to throw at it, or hold your finger down to keep throwing.
 
 - **Three winding paths** and seven goos with their own trick: Flappy (flies over walls), Bucket (knock the
   bucket off), Boom (blows up his friends), Splitter, Big, Digger (hides underground) and the
@@ -13,7 +32,10 @@ Works on tablets, phones (sideways or upright) and laptops. Scores go to a share
 - **Avalanche:** splat goos to fill the round button, then roll giant snowballs down every path (or press Space).
 - **Four worlds, four Kings** (every 5 waves): King Goo throws goo-balls, the Frost King has an ice shield,
   the Sand King digs, and the Lava King does all three.
-- **Easy / Hard**, each with its own Top 10. Easy gently steers snowballs toward the goo you tapped.
+
+### Both games
+
+- **Easy / Hard**, and every game and mode has its own Top 10. In Fort, Easy gently steers snowballs toward the goo you tapped.
 - **Type your own name** (up to 10 letters) for the leaderboard; rude words are blocked.
 
 Built with **three.js** (3D engine), **TypeScript**, **Vite** (dev server and build) and
@@ -50,7 +72,9 @@ The link is printed at the end: `https://block-buddies-1be86.web.app`.
 | --- | --- |
 | `src/main.ts` | Entry point: input, pause, and the loop that runs about 60 times a second. |
 | `src/config.ts` | The tuning numbers: Easy/Hard table, speeds, when each goo appears. |
-| `src/game.ts` | The rules: waves, goos, snowballs, helpers, Kings, score. |
+| `src/run.ts` | Goo Run's rules: moving, jumping, bumping into things, Kings. |
+| `src/patterns.ts` | Goo Run's obstacle recipes. |
+| `src/game.ts` | The Fort game's rules: waves, goos, snowballs, helpers, Kings, score. |
 | `src/upgrades.ts` | The treasure cards (name, text, how many levels). |
 | `src/worlds.ts` | The "recipe" for each world and which tricks its King knows. |
 | `src/voxel.ts` | Turns coloured blocks into a 3D shape. |
@@ -64,11 +88,12 @@ The link is printed at the end: `https://block-buddies-1be86.web.app`.
 | `src/names.ts`, `src/leaderboard.ts`, `src/firebase.ts`, `src/prefs.ts` | Name rules, scores, Firebase settings, saved preferences. |
 | `firestore.rules` | The leaderboard's security rules. |
 
-Think of it like Angular: `game.ts` is the service with the logic, `stage.ts` and `hud.ts` are the views.
+Think of it like Angular: `run.ts` and `game.ts` are services with the logic, `stage.ts` and `hud.ts` are the views.
 
 ## Easy things to change
 
-- **Difficulty:** the `DIFFICULTY` table in `src/config.ts`.
+- **Difficulty:** the `RUN` table (Goo Run) and `DIFFICULTY` table (Fort) in `src/config.ts`.
+- **A new obstacle recipe:** copy a line in `src/patterns.ts`. Always leave a way through!
 - **A new treasure:** add a line in `src/upgrades.ts`, use `this.lv.yourId` in `src/game.ts`, add a picture in `src/thumbs.ts`.
 - **A new world:** copy a block in `src/worlds.ts`.
 - **A model's look:** `src/models.ts`. `v.box(x, y, z, width, height, depth, colour)` places blocks, like LEGO.

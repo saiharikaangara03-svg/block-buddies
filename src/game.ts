@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import {
-  COMBO_WINDOW, DIFFICULTY, FORT_Z, GOO_INFO, type GooKind, LANES, LATE_WAVE, MAX_HEARTS, type Mode, POWER, SPAWN_Z, START_HEARTS, THROW, WALL_TOP,
+  COMBO_WINDOW, DIFFICULTY, FORT_Z, type GameId, GOO_INFO, type GooKind, LANES, LATE_WAVE, MAX_HEARTS, type Mode, POWER, SPAWN_Z, START_HEARTS, THROW, WALL_TOP,
 } from './config';
 import { music, sfx } from './audio';
 import type { Hud } from './hud';
@@ -67,7 +67,7 @@ interface King extends Goo {
 }
 
 interface Lob extends Target { type: 'lob'; from: THREE.Vector3; to: THREE.Vector3; s: number }
-interface Power extends Target { type: 'power'; kind: PowerKind; life: number; t: number }
+interface Power extends Target { type: 'power'; kind: FortPower; life: number; t: number }
 interface Crate extends Target { type: 'crate' }
 
 interface Ball {
@@ -105,9 +105,11 @@ const STATS: Record<Exclude<GooKind, 'king'>, [number, number, number, number, n
 };
 
 const ICE_Z = -8;
-const POWER_MSG: Record<PowerKind, string> = { triple: 'TRIPLE SNOW!', giant: 'GIANT SNOW!', freeze: 'FREEZE!', heart: '+1 HEART!' };
+/** The gems this game uses (star and magnet belong to Goo Run). */
+type FortPower = Exclude<PowerKind, 'star' | 'magnet'>;
+const POWER_MSG: Record<FortPower, string> = { triple: 'TRIPLE SNOW!', giant: 'GIANT SNOW!', freeze: 'FREEZE!', heart: '+1 HEART!' };
 
-export interface Result { score: number; splats: number; wave: number; mode: Mode }
+export interface Result { game: GameId; score: number; mode: Mode; summary: string }
 
 export class Game {
   state: State = 'idle';
@@ -127,7 +129,7 @@ export class Game {
 
   private stage: Stage;
   private hud: Hud;
-  private layer = new THREE.Group();
+  readonly layer = new THREE.Group();
   private hero!: Hero;
   private heroX = 0;
   private heroWant = 0;
@@ -173,6 +175,10 @@ export class Game {
 
   private get D() {
     return DIFFICULTY[this.mode];
+  }
+
+  private get waveLabel(): string {
+    return `WAVE ${this.wave}${this.mode === 'hard' ? ' HARD' : ''}`;
   }
 
   private after(seconds: number, run: () => void): void {
@@ -237,11 +243,19 @@ export class Game {
     this.hud.setHearts(this.hearts);
     this.hud.setCharge(0);
     this.hud.setBoss(null);
-    this.hud.setLoot(this.lv);
+    this.hud.setLoot(UPGRADES, this.lv);
     music.setMood(0, false);
     music.start();
     this.state = 'banner';
     this.after(0.9, () => this.startWave(1));
+  }
+
+  /** Take everything off the stage (when the other game starts). */
+  clear(): void {
+    this.layer.clear();
+    this.iceCube.count = 0;
+    this.state = 'idle';
+    this.tasks = [];
   }
 
   // ---------- input ----------
@@ -479,7 +493,7 @@ export class Game {
     this.waveTotal = Math.max(1, this.queue.length);
     this.waveDone = 0;
     this.queueWait = boss ? 3 : 0.4;
-    this.hud.setWave(n, this.mode, 0);
+    this.hud.setWave(this.waveLabel, 0);
     music.setMood(worldForWave(n), boss);
 
     this.setUpField();
@@ -509,14 +523,14 @@ export class Game {
     this.after(1.3, () => {
       this.state = 'choose';
       this.aim = this.tap = null;
-      this.hud.choose(this.offer(), this.lv, (id) => this.take(id));
+      this.hud.choose(this.offer(), this.lv, (id) => this.take(id as UpgradeId | null));
     });
   }
 
   /** Three different treasures to choose from. */
   offer(): Upgrade[] {
-    const open = UPGRADES.filter((u) => (u.id === 'heart' ? this.hearts < MAX_HEARTS : this.lv[u.id] < u.max));
-    const weight = (u: Upgrade) => (u.id === 'heart' ? (this.hearts < START_HEARTS ? 2.2 : 0.5) : this.lv[u.id] ? 1.1 : 1);
+    const open = UPGRADES.filter((u) => (u.id === 'heart' ? this.hearts < MAX_HEARTS : this.lv[u.id as UpgradeId] < u.max));
+    const weight = (u: Upgrade) => (u.id === 'heart' ? (this.hearts < START_HEARTS ? 2.2 : 0.5) : this.lv[u.id as UpgradeId] ? 1.1 : 1);
     const out: Upgrade[] = [];
     while (out.length < 3 && open.length) {
       let r = Math.random() * open.reduce((s, u) => s + weight(u), 0);
@@ -531,7 +545,7 @@ export class Game {
     if (id === 'heart') this.gainHeart();
     if (id) this.lv[id]++;
     else this.addScore(10);
-    this.hud.setLoot(this.lv);
+    this.hud.setLoot(UPGRADES, this.lv);
     this.hud.setCharge(this.charge / this.avalancheCost());
     sfx.pick();
     this.syncHelpers();
@@ -973,7 +987,7 @@ export class Game {
     music.stop();
     sfx.gameOver();
     this.hud.banner('Oh no!', 'The goo got in!', '#ffffff');
-    this.after(2.2, () => this.onOver({ score: this.score, splats: this.splats, wave: this.wave, mode: this.mode }));
+    this.after(2.2, () => this.onOver({ game: 'fort', score: this.score, mode: this.mode, summary: `Wave ${this.wave} · ${this.splats} goos splatted · ${this.score} points` }));
   }
 
   private addScore(points: number, at?: THREE.Vector3): void {
@@ -1128,7 +1142,7 @@ export class Game {
 
   // ---------- power-ups ----------
 
-  dropPower(at: THREE.Vector3, kind?: PowerKind): void {
+  dropPower(at: THREE.Vector3, kind?: FortPower): void {
     const k = kind ?? (this.hearts < START_HEARTS && Math.random() < 0.3 ? 'heart' : pick(['triple', 'giant', 'freeze'] as const));
     const root = makePower(k);
     root.position.set(clamp(at.x, -7, 7), 0.5, clamp(at.z, -20, -5));
@@ -1208,7 +1222,7 @@ export class Game {
     this.moveGoos(dt);
     this.moveLobs(dt);
     this.runHelpers(dt);
-    this.hud.setWave(this.wave, this.mode, this.waveDone / this.waveTotal);
+    this.hud.setWave(this.waveLabel, this.waveDone / this.waveTotal);
 
     // nobody left? (tasks: a Boom Goo may still be about to go off)
     if (this.state === 'playing' && !this.queue.length && !this.goos.length && !this.rollers.length) this.endWave();

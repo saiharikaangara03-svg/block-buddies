@@ -191,3 +191,9 @@ h1, h2, h3 { text-wrap: balance; line-height: 1.05; }
 @media (prefers-reduced-motion: reduce) {
   .ava.ready, .stars svg.next { animation: none; }
 }
+
+/* choosing between the two games on the title screen */
+.pick { display: grid; justify-items: center; gap: .4em; }
+.pick .tab { font-size: 1.25em; min-width: 6.5em; }
+.pick .tip { background: rgb(29 43 83 / .75); border-radius: 1em; padding: .25em .9em; font-weight: 500; }
+@media (max-height: 460px) { .title .menu { gap: .5em; } .title .big { font-size: 1.5em; } .pick .tab { font-size: 1em; } .title .logo h1 { font-size: 3.6em; } .title .logo p { font-size: 1.8em; } }

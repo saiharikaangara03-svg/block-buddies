@@ -2,6 +2,7 @@
 // localStorage can be blocked (private browsing, some school iPads), so every
 // read and write is wrapped in try/catch and falls back to a default.
 
+import type { GameId } from './config';
 import { HERO_COLORS } from './names';
 
 function read(key: string): string | null {
@@ -35,6 +36,15 @@ export function getHeroColor(): string {
 
 export function setHeroColor(color: string): void {
   write('bb-color', color);
+}
+
+/** Which of the two games was picked last. Goo Run comes first for new players. */
+export function getGame(): GameId {
+  return read('bb-game') === 'fort' ? 'fort' : 'run';
+}
+
+export function setGame(game: GameId): void {
+  write('bb-game', game);
 }
 
 /** The name typed last time, so a returning player doesn't retype it. */

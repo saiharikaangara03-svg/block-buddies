@@ -1,0 +1,821 @@
+// Goo Run: the hero runs by himself and things come at you. Change lane, jump,
+// duck, stomp on goos — or get bonked. At the end of every world a King blocks
+// the road and rolls things at you.
+//
+// The trick behind every running game: the hero stays put and the WORLD moves
+// toward him, like running on a treadmill. So "an obstacle's z" is how far
+// ahead it still is, and z = 0 is where the hero stands.
+
+import * as THREE from 'three';
+import { type GameId, HERO_MOVES, MAX_HEARTS, type Mode, RUN, RUN_LANES } from './config';
+import { music, sfx } from './audio';
+import type { Result } from './game';
+import type { Hud } from './hud';
+import {
+  GOO_COLORS, type GooModel, type Hero, makeBall, makeBeam, makeBoulder, makeCoin, makeCrate, makeGoo, makeHero, makeKing, makeLob, makeLog, makePower,
+  makePup, makeRiver, makeRock, makeRoller, makeWall, type Pup,
+} from './models';
+import { type ItemKind, PATTERNS, type Put } from './patterns';
+import type { Stage } from './stage';
+import { RUN_UPGRADES, type RunUpgradeId, type Upgrade } from './upgrades';
+import { WORLDS } from './worlds';
+
+const V = THREE.Vector3;
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const clamp = THREE.MathUtils.clamp;
+const FAR = -80; // where things appear, hidden in the haze
+const KING_Z = -17;
+const GAME: GameId = 'run';
+
+/** Size of each thing for bump checks: half its length, half its width, bottom, top. */
+const SHAPE: Record<ItemKind, [number, number, number, number]> = {
+  rock: [0.55, 0.85, 0, 0.8], wall: [0.45, 0.95, 0, 3.2], slider: [0.45, 0.95, 0, 3.2], crate: [0.6, 0.65, 0, 1.3],
+  log: [0.4, 9, 0, 0.8], river: [1.15, 9, 0, 0.15], beam: [0.25, 9, 1.3, 9], boulder: [0.85, 0.95, 0, 2.1],
+  goo: [0.7, 0.85, 0, 1.15], bomb: [0.7, 0.85, 0, 1.15], golden: [0.7, 0.85, 0, 1.15], flyer: [0.6, 0.85, 1.25, 9],
+  coin: [0.5, 0.8, 0, 0], heart: [0.7, 1, 0, 0], star: [0.7, 1, 0, 0], magnet: [0.7, 1, 0, 0], orb: [0.7, 1.1, 0, 0],
+  ball: [0.65, 0.8, 0, 1.4], roller: [0.4, 9, 0, 0.9],
+};
+const GOOD = new Set<ItemKind>(['coin', 'heart', 'star', 'magnet', 'orb']);
+const GOOS = new Set<ItemKind>(['goo', 'bomb', 'golden', 'flyer']);
+/** Snowballs fly over these. */
+const LOW = new Set<ItemKind>(['log', 'river', 'beam', 'roller', 'rock']);
+
+export interface Item {
+  kind: ItemKind;
+  root: THREE.Object3D;
+  x: number;
+  y: number;
+  z: number;
+  roll: number; // extra speed of its own, on top of the road
+  t: number;
+  alive: boolean;
+  goo?: GooModel;
+  colors: number[];
+}
+
+interface Marker { m: THREE.Mesh; left: number; go: () => void }
+type State = 'idle' | 'run' | 'king' | 'won' | 'choose' | 'over';
+type Move = 'left' | 'right' | 'jump' | 'duck' | 'throw';
+
+const keys = matchMedia('(hover: hover) and (pointer: fine)').matches;
+/** Shown just before the first time you need each move. */
+const HINTS: Partial<Record<ItemKind, [string, string]>> = {
+  wall: ['side', keys ? 'Arrow keys: move!' : 'Swipe left or right!'],
+  rock: ['side', keys ? 'Arrow keys: move!' : 'Swipe left or right!'],
+  log: ['jump', keys ? 'Up arrow: jump!' : 'Swipe up to jump!'],
+  river: ['jump', keys ? 'Up arrow: jump!' : 'Swipe up to jump!'],
+  beam: ['duck', keys ? 'Down arrow: duck!' : 'Swipe down to duck!'],
+  goo: ['stomp', keys ? 'Jump on goos, or click to throw!' : 'Jump on goos, or tap to throw!'],
+};
+
+export class Run {
+  state: State = 'idle';
+  mode: Mode = 'easy';
+  score = 0;
+  hearts = 3;
+  world = 0; // how many worlds deep, counting on past 3
+  lane = 1;
+  items: Item[] = [];
+  king: { model: GooModel; root: THREE.Group; hp: number; max: number; t: number; wait: number; turn: number; wobble: number } | null = null;
+  onOver: (r: Result) => void = () => {};
+  readonly layer = new THREE.Group();
+  /** Exposed for automated play-tests. */
+  y = 0;
+  vy = 0;
+  ducking = 0;
+  speed = 0;
+
+  private stage: Stage;
+  private hud: Hud;
+  private hero!: Hero;
+  private pup: Pup | null = null;
+  private x = 0;
+  private t = 0;
+  private clock = 0; // seconds into this world
+  private meters = 0;
+  private untilNext = 0; // road left before the next pattern
+  private lastPattern = -1;
+  private placed = 0; // patterns so far in this world
+  private jumps = 0;
+  private wantJump = 0; // a jump pressed just before landing still counts
+  private safe = 0;
+  private slowed = 0;
+  private star = 0;
+  private magnet = 0;
+  private guards = 0;
+  private cooldown = 0;
+  private swing = 0;
+  private stomps = 0;
+  private hopStreak = 0;
+  private coins = 0;
+  private points = 0;
+  private lv!: Record<RunUpgradeId, number>;
+  private shots: { m: THREE.Mesh; big: boolean; atKing: boolean }[] = [];
+  private markers: Marker[] = [];
+  private tasks: { in: number; run: () => void }[] = [];
+  private hinted = new Set<string>();
+  private touch: { x: number; y: number; time: number; used: boolean } | null = null;
+
+  constructor(stage: Stage, hud: Hud) {
+    this.stage = stage;
+    this.hud = hud;
+    stage.scene.add(this.layer);
+  }
+
+  private get R() {
+    return RUN[this.mode];
+  }
+  private get place() {
+    return this.world % WORLDS.length;
+  }
+  private after(seconds: number, run: () => void): void {
+    this.tasks.push({ in: seconds, run });
+  }
+
+  // ---------- start and stop ----------
+
+  clear(): void {
+    this.layer.clear();
+    this.items = [];
+    this.shots = [];
+    this.markers = [];
+    this.tasks = [];
+    this.king = null;
+    this.pup = null;
+    this.touch = null;
+    this.state = 'idle';
+    this.stage.roadSpeed = 0;
+    this.stage.followX = 0;
+  }
+
+  start(mode: Mode, color: string): void {
+    this.clear();
+    this.mode = mode;
+    this.lv = { jump2: 0, pull: 0, guard: 0, rich: 0, star2: 0, heart: 0 };
+    this.hearts = this.R.hearts;
+    this.score = this.points = this.coins = this.stomps = this.meters = this.world = 0;
+    this.x = this.y = this.vy = this.ducking = this.safe = this.slowed = this.star = this.magnet = this.guards = this.cooldown = this.swing = 0;
+    this.lane = 1;
+    this.hinted.clear();
+    this.hero = makeHero(color);
+    this.hero.root.traverse((o) => (o.receiveShadow = true));
+    this.layer.add(this.hero.root);
+    this.stage.setWorld(0);
+    this.stage.setView('run', true);
+    this.hud.setScore(0);
+    this.hud.setHearts(this.hearts);
+    this.hud.setBoss(null);
+    this.hud.setCombo(0);
+    this.hud.setLoot(RUN_UPGRADES, this.lv);
+    this.hud.setTimers({}, {});
+    music.start();
+    this.enterWorld();
+  }
+
+  /** Public so play-tests can jump ahead. */
+  enterWorld(): void {
+    this.state = 'run';
+    this.clock = 0;
+    this.placed = 0;
+    this.speed = Math.max(this.speed, this.R.speed);
+    // fill the road we can already see, so the fun starts right away
+    let z = -this.R.speed * 2.9;
+    while (z > FAR) z -= this.placePattern(z);
+    this.untilNext = FAR - z;
+    this.guards = this.lv.guard;
+    this.showPup();
+    music.setMood(this.place, false);
+    sfx.wave();
+    const w = WORLDS[this.place];
+    this.hud.banner(this.world ? w.name : 'RUN!', this.world ? 'Faster now!' : 'Watch out for things on the road!', this.world ? w.banner : '#ffe14d');
+  }
+
+  // ---------- moves ----------
+
+  move(m: Move): void {
+    if (this.state !== 'run' && this.state !== 'king' && this.state !== 'won') return;
+    if (m === 'left' || m === 'right') {
+      const to = clamp(this.lane + (m === 'left' ? -1 : 1), 0, 2);
+      if (to !== this.lane) sfx.duck();
+      this.lane = to;
+    } else if (m === 'jump') this.wantJump = 0.16;
+    else if (m === 'duck') {
+      this.ducking = HERO_MOVES.DUCK;
+      if (this.y > 0) this.vy = -20; // slam down
+      sfx.duck();
+    } else this.throwSnow();
+  }
+
+  /** A swipe acts the moment the finger has moved far enough, not when it lifts. */
+  pointerDown(x: number, y: number): void {
+    this.touch = { x, y, time: this.t, used: false };
+  }
+  pointerMove(x: number, y: number): void {
+    const s = this.touch;
+    if (!s) return;
+    const dx = x - s.x;
+    const dy = y - s.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    this.move(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'jump' : 'duck');
+    // keep the finger down and swipe again: that works too
+    this.touch = { x, y, time: this.t, used: true };
+  }
+  pointerUp(): void {
+    if (this.touch && !this.touch.used) this.move('throw');
+    this.touch = null;
+  }
+
+  private throwSnow(): void {
+    if (this.cooldown > 0) return;
+    this.cooldown = 0.38;
+    this.swing = 1;
+    this.addShot(false);
+    sfx.throw();
+  }
+
+  private addShot(big: boolean): void {
+    const m = makeBall();
+    m.scale.setScalar(big ? 3.4 : 1.35);
+    m.position.set(this.x + 0.3, this.y + (big ? 1.8 : 1.1), -0.6);
+    this.layer.add(m);
+    this.shots.push({ m, big, atKing: big });
+  }
+
+  private moveHero(dt: number): void {
+    const M = HERO_MOVES;
+    this.x += clamp(RUN_LANES[this.lane] - this.x, -M.SIDE * dt, M.SIDE * dt);
+    this.wantJump = Math.max(0, this.wantJump - dt);
+    this.ducking = Math.max(0, this.ducking - dt);
+
+    const onGround = this.y <= 0 && this.vy <= 0;
+    if (onGround) this.jumps = this.hopStreak = 0;
+    if (this.wantJump > 0 && (onGround || this.jumps < 1 + this.lv.jump2)) {
+      this.wantJump = this.ducking = 0;
+      this.jumps++;
+      this.vy = M.JUMP;
+      sfx.jump();
+      this.stage.burst(tmp.set(this.x, this.y + 0.1, 0), [0xffffff, 0xe8dcc0], 7, 3, 0.16);
+    }
+    this.vy -= M.GRAVITY * dt;
+    this.y += this.vy * dt;
+    if (this.y <= 0) {
+      this.y = 0;
+      this.vy = 0;
+    }
+  }
+
+  private drawHero(dt: number): void {
+    const h = this.hero;
+    const big = this.star > 0 ? 1.55 : 1;
+    const size = h.root.scale.x + (0.88 * big - h.root.scale.x) * Math.min(1, dt * 8);
+    h.root.scale.setScalar(size);
+    const duck = this.ducking > 0 && this.y < 0.6;
+    h.root.position.set(this.x, this.y + (duck ? 0.25 : 0), duck ? 0.5 : 0);
+    h.root.rotation.set(0, Math.PI, 0);
+    const lean = clamp(RUN_LANES[this.lane] - this.x, -1, 1);
+    h.root.rotation.z = lean * 0.18;
+    h.root.rotation.y = Math.PI - lean * 0.5;
+    if (duck) h.root.rotation.x = -1.25; // slide on his back, feet first
+    const step = this.t * (9 + this.speed * 0.45);
+    const air = this.y > 0.05;
+    const s = duck ? 0.2 : Math.sin(step) * 1.05;
+    h.legL.rotation.x = air ? -0.9 : s;
+    h.legR.rotation.x = air ? 0.7 : -s;
+    this.swing = Math.max(0, this.swing - dt * 5);
+    h.armL.rotation.x = air ? -2.4 : -s;
+    h.armR.rotation.x = this.swing > 0 ? -2.9 + (1 - this.swing) * 2.6 : air ? -2.4 : s;
+    h.head.position.y = 12 * 0.115 + (air || duck ? 0 : Math.abs(Math.cos(step)) * 0.05);
+    if (this.state === 'over') {
+      h.root.rotation.x = 1.4;
+      h.root.position.y = 0.3;
+    }
+    // blink while he can't be hurt
+    h.root.visible = this.safe <= 0 || this.state === 'over' || Math.floor(this.t * 12) % 2 === 0;
+    if (this.star > 0 && Math.random() < 0.5) this.stage.burst(tmp.set(this.x + rand(-1, 1), rand(0.3, 2.6), 0.4), [0xffe14d, 0xff8cd9, 0x7ee0ff], 1, 2, 0.2, 4);
+    if (!air && Math.random() < 0.25) this.stage.burst(tmp.set(this.x, 0.1, 0.4), [0xffffff, 0xe8dcc0], 1, 2, 0.14);
+
+    const p = this.pup;
+    if (p) {
+      p.root.visible = this.guards > 0;
+      p.root.position.x += (this.x + (this.lane === 2 ? -1.3 : 1.3) - p.root.position.x) * Math.min(1, dt * 7);
+      p.root.position.y = Math.abs(Math.sin(step * 0.6)) * 0.3;
+      p.legs.forEach((l, i) => (l.rotation.x = Math.sin(step * 1.2 + (i % 3 ? 0 : Math.PI)) * 0.8));
+      p.tail.rotation.z = Math.sin(this.t * 14) * 0.5;
+    }
+  }
+
+  private showPup(): void {
+    if (!this.lv.guard || this.pup) return;
+    this.pup = makePup();
+    this.pup.root.rotation.y = Math.PI;
+    this.pup.root.position.set(1.3, 0, 1);
+    this.pup.root.scale.setScalar(0.85);
+    this.layer.add(this.pup.root);
+  }
+
+  // ---------- things on the road ----------
+
+  add(kind: ItemKind, lane: number, z: number, y?: number): Item {
+    const w = WORLDS[this.place];
+    const d = w.decor;
+    let goo: GooModel | undefined;
+    let colors: number[] = [w.dirt, 0xffffff];
+    let root: THREE.Object3D;
+    const gooOf = (look: 'purple' | 'pink' | 'bomb' | 'gold' | 'teal') => {
+      goo = makeGoo(look);
+      colors = GOO_COLORS[look].slice();
+      const g = new THREE.Group();
+      g.add(goo.body);
+      return g;
+    };
+    switch (kind) {
+      case 'rock': root = makeRock(d); break;
+      case 'wall': case 'slider': root = makeWall(d); break;
+      case 'crate': root = makeCrate(); break;
+      case 'log': root = makeLog(); break;
+      case 'river': root = makeRiver(d === 'crystals', w.dirt); break;
+      case 'beam': root = makeBeam(); break;
+      case 'boulder': root = makeBoulder(d); break;
+      case 'goo': root = gooOf(Math.random() < 0.5 ? 'purple' : 'pink'); break;
+      case 'bomb': root = gooOf('bomb'); break;
+      case 'golden': root = gooOf('gold'); break;
+      case 'flyer': root = gooOf('teal'); break;
+      case 'coin': root = makeCoin(); break;
+      case 'ball': root = makeLob(); break;
+      case 'roller': root = makeRoller(); break;
+      case 'orb': root = makeBall(); root.scale.setScalar(3); break;
+      default: root = makePower(kind);
+    }
+    const wide = SHAPE[kind][1] > 5;
+    const base = kind === 'coin' ? 0.9 : kind === 'boulder' ? 1.05 : kind === 'ball' ? 0.75 : kind === 'roller' ? 0.5 : kind === 'orb' || kind === 'heart' || kind === 'star' || kind === 'magnet' ? 1.2 : 0;
+    const it: Item = { kind, root, x: wide ? 0 : RUN_LANES[lane], y: y ?? base, z, roll: 0, t: rand(0, 6), alive: true, goo, colors };
+    root.position.set(it.x, it.y, z);
+    this.layer.add(root);
+    this.items.push(it);
+    return it;
+  }
+
+  private remove(it: Item): void {
+    it.alive = false;
+    it.root.removeFromParent();
+  }
+
+  private spawn(dt: number): void {
+    this.untilNext -= this.speed * dt;
+    if (this.untilNext <= 0) this.untilNext += this.placePattern(FAR);
+  }
+
+  /** Puts one obstacle recipe on the road at z. Returns how much road it needs. */
+  private placePattern(z: number): number {
+    const at = (s: number) => s * this.speed;
+    const tier = this.world * 2 + (this.clock > this.R.length / 2 ? 1 : 0);
+    // the newest tricks come up a bit more often than the old ones
+    const open = PATTERNS.map((p, i) => ({ p, i, w: p.tier > tier || i === this.lastPattern ? 0 : p.weight * (p.tier >= tier - 1 ? 1.6 : 1) }));
+    let r = Math.random() * open.reduce((s, o) => s + o.w, 0);
+    let chosen = open.find((o) => (r -= o.w) <= 0 && o.w > 0) ?? open[0];
+    if (this.world === 0 && this.placed < 3) chosen = open[this.placed < 1 ? 0 : 2]; // a gentle start
+    this.lastPattern = chosen.i;
+    this.placed++;
+    const list: Put[] = chosen.p.make(at);
+    for (const p of list) {
+      const golden = p.kind === 'goo' && Math.random() < 0.1;
+      this.add(golden ? 'golden' : p.kind, p.lane, z - p.dz, p.y);
+    }
+    const last = Math.max(...list.filter((p) => p.kind !== 'coin').map((p) => p.dz));
+    const gap = Math.max(this.R.gapMin, this.R.gap - this.world * this.R.gapStep) * rand(0.9, 1.2);
+    // a gift floats in the gap now and then
+    if (Math.random() < 0.13) {
+      const kind = this.hearts < this.R.hearts && Math.random() < 0.45 ? 'heart' : Math.random() < 0.5 ? 'star' : 'magnet';
+      this.add(kind, Math.floor(rand(0, 3)), z - last - at(gap * 0.5));
+    }
+    return last + at(gap);
+  }
+
+  private moveItems(dt: number): void {
+    const pull = this.magnet > 0 ? 9 : [0, 3.4, 6][this.lv.pull];
+    for (const it of this.items) {
+      if (!it.alive) continue;
+      it.t += dt;
+      if (it.kind === 'boulder' && it.z > -32) it.roll = 5;
+      it.z += (this.speed + it.roll) * dt;
+      const b = it.root;
+      if (it.kind === 'slider') it.x = Math.sin(it.t * 1.5) * 2.4;
+      if (it.kind === 'coin') {
+        b.rotation.y = this.t * 4;
+        if (pull && it.z > -pull && it.z < 2) {
+          const k = Math.min(1, dt * 9);
+          it.x += (this.x - it.x) * k;
+          it.y += (this.y + 1 - it.y) * k;
+          it.z += (0 - it.z) * k;
+        }
+      } else if (it.kind === 'ball' || it.kind === 'boulder' || it.kind === 'roller') b.rotation.x += dt * (it.kind === 'roller' ? 9 : 7);
+      else if (it.kind === 'orb' || it.kind === 'star' || it.kind === 'magnet' || it.kind === 'heart') {
+        b.rotation.y = this.t * 2.5;
+        it.y = 1.2 + Math.sin(it.t * 4) * 0.15;
+      } else if (it.goo) {
+        const g = it.goo;
+        if (it.kind === 'flyer') {
+          it.y = 1.55 + Math.sin(it.t * 4) * 0.12;
+          const f = Math.sin(it.t * 16) * 0.7;
+          g.wings![0].rotation.z = f;
+          g.wings![1].rotation.z = -f;
+        } else {
+          const s = Math.abs(Math.sin(it.t * 4));
+          g.body.position.y = s * 0.22;
+          g.body.scale.set(1.08 - s * 0.1, 0.9 + s * 0.12, 1.08 - s * 0.1);
+        }
+      }
+      b.position.set(it.x, it.y, it.z);
+
+      const hint = HINTS[it.kind];
+      if (hint && this.world === 0 && it.z > -this.speed * 1.9 && it.z < -6 && !this.hinted.has(hint[0])) {
+        this.hinted.add(hint[0]);
+        this.hud.shout(hint[1], '#ffffff');
+      }
+      if (it.z > 9) this.remove(it);
+      else this.touchCheck(it);
+    }
+    if (this.items.length > 40 || this.items.some((i) => !i.alive)) this.items = this.items.filter((i) => i.alive);
+  }
+
+  private touchCheck(it: Item): void {
+    if (!it.alive || this.state === 'over') return;
+    const [half, wide, lo, hi] = SHAPE[it.kind];
+    if (Math.abs(it.z) > half + 0.35 || Math.abs(it.x - this.x) > wide + 0.3) return;
+    if (GOOD.has(it.kind)) {
+      const mid = this.y + (this.ducking > 0 ? 0.6 : 1.1);
+      if (Math.abs(it.y - mid) < 1.45) this.collect(it);
+      return;
+    }
+    const tall = this.ducking > 0 ? 1.05 : 2.1;
+    if (this.y >= hi || this.y + tall <= lo) return; // cleared it!
+    if (this.star > 0 && it.kind !== 'river') {
+      this.smash(it);
+      return;
+    }
+    if (GOOS.has(it.kind) && this.vy < 0 && this.y > 0.25) {
+      this.stomp(it);
+      return;
+    }
+    this.bonk(it);
+  }
+
+  private collect(it: Item): void {
+    this.remove(it);
+    if (it.kind === 'coin') {
+      this.coins++;
+      this.addPoints(1 + this.lv.rich);
+      this.stage.burst(tmp.set(it.x, it.y, 0), [0xffe14d], 3, 4, 0.13);
+      sfx.coin();
+      return;
+    }
+    this.stage.burst(tmp.set(it.x, it.y, 0), [0xffe14d, 0xffffff], 20, 7);
+    if (it.kind === 'orb') {
+      this.addShot(true);
+      this.swing = 1;
+      this.hud.shout('POWER SNOWBALL!', '#b9f2ff');
+      sfx.avalanche();
+      return;
+    }
+    sfx.powerUp();
+    if (it.kind === 'heart') {
+      this.gainHeart();
+      this.hud.shout('+1 HEART!', '#ff9bb0');
+    } else if (it.kind === 'star') {
+      this.star = this.starTime;
+      this.hud.shout('GIANT! SMASH IT ALL!', '#ffe14d');
+      sfx.golden();
+    } else {
+      this.magnet = 9;
+      this.hud.shout('COIN MAGNET!', '#ffe14d');
+    }
+  }
+
+  private get starTime(): number {
+    return 5.5 + this.lv.star2 * 2;
+  }
+
+  private smash(it: Item): void {
+    this.remove(it);
+    this.stage.burst(tmp.set(it.x, 1, it.z), [...it.colors, 0xffffff, 0xffe14d], 26, 10, 0.32);
+    this.stage.shake(0.25, 0.15);
+    this.addPoints(2, it);
+    sfx.boom();
+  }
+
+  private stomp(it: Item): void {
+    this.vy = HERO_MOVES.JUMP * 0.86;
+    this.jumps = 1;
+    this.hopStreak++;
+    this.splat(it, this.hopStreak - 1);
+    sfx.stomp();
+    if (this.hopStreak > 1) this.hud.shout(`HOP x${this.hopStreak}!`, '#ff9be0');
+  }
+
+  private splat(it: Item, bonus = 0): void {
+    if (!it.alive) return;
+    this.remove(it);
+    this.stomps++;
+    this.addPoints((it.kind === 'golden' ? 10 : 2) + bonus, it);
+    this.stage.burst(tmp.set(it.x, 0.8, it.z), [it.colors[0], it.colors[0], it.colors[1], 0xffffff], 20, 7, 0.24);
+    if (it.kind === 'golden') sfx.golden();
+    if (it.kind === 'bomb') this.boom(it);
+  }
+
+  /** Boom Goos and boom boxes clear everything near them. */
+  private boom(at: Item): void {
+    sfx.boom();
+    tmp2.set(at.x, 1, at.z);
+    this.stage.ring(tmp2, 0xffc04d, 5);
+    this.stage.burst(tmp2, [0xff7a1f, 0xffd23f, 0xffffff, 0x555566], 34, 11, 0.32);
+    this.stage.shake(0.3, 0.25);
+    for (const o of [...this.items]) {
+      if (!o.alive || o === at || GOOD.has(o.kind) || o.kind === 'river' || Math.abs(o.z - at.z) > 5) continue;
+      if (GOOS.has(o.kind)) this.splat(o);
+      else {
+        this.remove(o);
+        this.addPoints(1, o);
+        this.stage.burst(tmp.set(o.x, 1, o.z), o.colors, 12, 8, 0.3);
+      }
+    }
+  }
+
+  private bonk(it: Item): void {
+    if (this.safe > 0) return;
+    if (it.kind !== 'river' && it.kind !== 'beam') this.remove(it);
+    this.stage.burst(tmp.set(this.x, 1, -0.4), [...it.colors, 0xffffff], 22, 7);
+    this.safe = this.R.safe;
+    if (this.guards > 0) {
+      this.guards--;
+      sfx.bark();
+      this.hud.shout('PUP SAVED YOU!', '#d9c4ff');
+      return;
+    }
+    this.slowed = 1;
+    this.hearts--;
+    this.hud.setHearts(this.hearts);
+    this.hud.hurt();
+    this.stage.shake(0.5, 0.3);
+    sfx.hurt();
+    if (this.hearts > 0) return;
+    this.state = 'over';
+    this.touch = null;
+    music.stop();
+    sfx.gameOver();
+    this.hud.banner('Oh no!', it.kind === 'river' ? 'Splash!' : 'Bonk!', '#ffffff');
+    this.after(2, () => this.onOver({
+      game: GAME, score: this.score, mode: this.mode, summary: `${Math.floor(this.meters)} metres · ${this.coins} coins · ${this.stomps} goos · ${this.score} points`,
+    }));
+  }
+
+  private gainHeart(): void {
+    this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
+    this.hud.setHearts(this.hearts);
+  }
+
+  private addPoints(n: number, at?: Item): void {
+    this.points += n;
+    if (at) this.hud.pop(`+${n}`, this.stage.toScreen(tmp.set(at.x, 2, at.z), scr));
+  }
+
+  private moveShots(dt: number): void {
+    for (const s of [...this.shots]) {
+      const p = s.m.position;
+      p.z -= 38 * dt;
+      s.m.rotation.x -= dt * 12;
+      let gone = p.z < -52;
+      const k = this.king;
+      if (k) {
+        // near the King, snow curves toward him
+        p.x += (k.root.position.x - p.x) * Math.min(1, dt * (s.atKing ? 7 : 3));
+        if (p.z < KING_Z + 1.6 && Math.abs(p.x - k.root.position.x) < 2.6) {
+          this.hitKing(s.big ? 6 : 1);
+          gone = true;
+        }
+      }
+      if (!gone && !s.big) for (const it of this.items) {
+        if (!it.alive || GOOD.has(it.kind) || LOW.has(it.kind)) continue;
+        if (Math.abs(it.z - p.z) > SHAPE[it.kind][0] + 0.6 || Math.abs(it.x - p.x) > SHAPE[it.kind][1] + 0.35) continue;
+        gone = true;
+        if (GOOS.has(it.kind)) {
+          this.splat(it);
+          sfx.splat();
+        } else if (it.kind === 'crate') {
+          this.remove(it);
+          this.boom(it);
+        } else if (it.kind === 'ball') {
+          this.remove(it);
+          this.addPoints(1, it);
+          this.stage.burst(p, [0x8be028, 0xd4ff8a], 16, 6);
+          sfx.splat();
+        }
+        break;
+      }
+      if (gone) {
+        this.stage.burst(p, [0xffffff, 0xdff1ff], s.big ? 26 : 6, s.big ? 8 : 4, 0.18);
+        s.m.removeFromParent();
+        this.shots.splice(this.shots.indexOf(s), 1);
+      }
+    }
+  }
+
+  // ---------- the King ----------
+
+  private addKing(): void {
+    this.state = 'king';
+    const w = WORLDS[this.place].king;
+    const model = makeKing(String(this.place), w.body);
+    const root = new THREE.Group();
+    root.add(model.body);
+    root.position.set(0, 14, KING_Z);
+    this.layer.add(root);
+    const hp = Math.round(this.R.kingHp * (1 + this.world * 0.3));
+    this.king = { model, root, hp, max: hp, t: 0, wait: 2.6, turn: 0, wobble: 0 };
+    this.hud.setBoss(1, w.name);
+    this.hud.banner(w.name + '!', keys ? 'Dodge! Click to throw snow!' : 'Dodge! Tap to throw snow!', '#ff8f8f');
+    music.setMood(this.place, true);
+    sfx.bossAppear();
+  }
+
+  private moveKing(dt: number): void {
+    const k = this.king!;
+    k.t += dt;
+    k.wobble = Math.max(0, k.wobble - dt * 3);
+    const s = Math.abs(Math.sin(k.t * 3));
+    const drop = Math.max(0, 14 - k.t * 16); // he falls from the sky
+    if (drop === 0 && k.t - dt < 0.88) this.stage.shake(0.6, 0.4);
+    k.root.position.set(Math.sin(k.t * 0.9) * 2.6, drop + s * 0.7, KING_Z);
+    k.root.scale.set(1.05 - s * 0.08, 0.94 + s * 0.1, 1.05 - s * 0.08);
+    k.root.rotation.z = Math.sin(k.wobble * 18) * k.wobble * 0.3;
+    k.model.mat.emissive.setHex(k.wobble > 0.7 ? 0x666666 : 0);
+    if ((k.wait -= dt) > 0) return;
+    k.wait = this.R.kingGap * rand(0.9, 1.1);
+    k.turn++;
+    k.wobble = 0.5;
+    this.attack(k.turn);
+    // later Kings do two things quickly one after the other
+    if (this.world >= 2 && k.turn % 3 === 0) {
+      this.after(0.95, () => this.king && this.attack(1));
+      k.wait += 0.9;
+    }
+  }
+
+  /** Red stripes show where it's coming, a moment before it does. */
+  private attack(turn: number): void {
+    const fast = (this.mode === 'hard' ? 27 : 20) + Math.min(6, this.world);
+    const roll = Math.max(3, fast - this.speed);
+    const orb = turn % 3 === 0;
+    const wide = this.world > 0 && !orb && Math.random() < 0.4;
+    const warn = this.mode === 'hard' ? 0.5 : 0.8;
+    sfx.warn();
+    if (wide) {
+      const duck = this.world > 1 && Math.random() < 0.45;
+      this.warnLane(0, 7.6, warn, () => (this.add(duck ? 'beam' : 'roller', 1, KING_Z + 2).roll = roll));
+      this.hud.shout(duck ? 'DUCK!' : 'JUMP!', '#ffffff');
+      return;
+    }
+    const free = Math.floor(rand(0, 3));
+    let lanes = [0, 1, 2].filter((l) => l !== free);
+    if (this.mode === 'easy' && this.world === 0 && turn < 5) lanes = [this.lane]; // go easy at first
+    for (const l of lanes) this.warnLane(RUN_LANES[l], 2, warn, () => (this.add('ball', l, KING_Z + 2).roll = roll));
+    if (orb) this.after(warn, () => this.king && (this.add('orb', lanes.includes(free) ? (lanes[0] + 1) % 3 : free, KING_Z - 1).roll = roll));
+  }
+
+  private warnLane(x: number, wide: number, left: number, go: () => void): void {
+    const m = new THREE.Mesh(stripe, new THREE.MeshBasicMaterial({ color: 0xff2442, transparent: true, opacity: 0.4, depthWrite: false }));
+    m.scale.set(wide, 1, 19);
+    m.position.set(x, 0.06, KING_Z + 11);
+    this.layer.add(m);
+    this.markers.push({ m, left, go });
+  }
+
+  private moveMarkers(dt: number): void {
+    for (const k of [...this.markers]) {
+      k.left -= dt;
+      (k.m.material as THREE.MeshBasicMaterial).opacity = 0.3 + Math.sin(this.t * 22) * 0.18;
+      if (k.left > 0) continue;
+      k.m.removeFromParent();
+      (k.m.material as THREE.Material).dispose();
+      this.markers.splice(this.markers.indexOf(k), 1);
+      if (this.king) k.go();
+    }
+  }
+
+  private hitKing(damage: number): void {
+    const k = this.king;
+    if (!k || k.t < 0.9) return;
+    k.hp -= damage;
+    k.wobble = 1;
+    this.addPoints(damage > 1 ? 5 : 1);
+    this.hud.setBoss(Math.max(0, k.hp / k.max));
+    const c = WORLDS[this.place].king.body;
+    this.stage.burst(tmp.set(k.root.position.x, 3, KING_Z + 1.8), [c[0], c[1]], damage > 1 ? 40 : 10, 8, 0.3);
+    if (damage > 1) this.stage.shake(0.4, 0.3);
+    sfx.bossHit();
+    if (k.hp > 0) return;
+
+    this.king = null;
+    k.root.removeFromParent();
+    for (const m of this.markers) m.m.removeFromParent();
+    this.markers = [];
+    for (const it of this.items) if (!GOOD.has(it.kind)) this.remove(it);
+    this.state = 'won';
+    const prize = 25 + this.world * 15;
+    this.addPoints(prize);
+    this.hud.setBoss(null);
+    this.hud.banner(`${WORLDS[this.place].king.name} SPLATTED!`, `+${prize} points`, '#ffe14d');
+    sfx.bossDefeated();
+    const x = k.root.position.x;
+    for (let i = 0; i < 4; i++) this.after(i * 0.15, () => this.stage.burst(tmp.set(x + rand(-1.5, 1.5), rand(1, 4), KING_Z), [...c, 0xffffff, 0xffc928], 45, 11, 0.36));
+    // he drops his treasure: coins everywhere
+    for (let i = 0; i < 24; i++) this.add('coin', i % 3, KING_Z - Math.floor(i / 3) * 2.2);
+    this.after(3.4, () => {
+      this.state = 'choose';
+      this.touch = null;
+      this.hud.choose(this.offer(), this.lv, (id) => this.take(id as RunUpgradeId | null));
+    });
+  }
+
+  offer(): Upgrade[] {
+    const open = RUN_UPGRADES.filter((u) => (u.id === 'heart' ? this.hearts < MAX_HEARTS : this.lv[u.id as RunUpgradeId] < u.max));
+    const out: Upgrade[] = [];
+    // hurt? then a heart is always one of the choices
+    const heart = open.findIndex((u) => u.id === 'heart');
+    if (heart >= 0 && this.hearts < this.R.hearts) out.push(...open.splice(heart, 1));
+    while (out.length < 3 && open.length) out.push(...open.splice(Math.floor(Math.random() * open.length), 1));
+    return out;
+  }
+
+  take(id: RunUpgradeId | null): void {
+    if (this.state !== 'choose') return;
+    if (id === 'heart') this.gainHeart();
+    if (id) this.lv[id]++;
+    this.hud.setLoot(RUN_UPGRADES, this.lv);
+    sfx.pick();
+    this.state = 'won';
+    this.world++;
+    sfx.newWorld();
+    this.hud.fade(() => {
+      if (this.state !== 'won') return; // went home meanwhile
+      for (const it of this.items) this.remove(it);
+      this.stage.setWorld(this.place);
+      this.enterWorld();
+    });
+  }
+
+  // ---------- the loop ----------
+
+  step(dt: number): void {
+    if (this.state === 'idle') return;
+    this.t += dt;
+    for (const task of [...this.tasks]) {
+      task.in -= dt;
+      if (task.in > 0) continue;
+      const i = this.tasks.indexOf(task);
+      if (i < 0) continue;
+      this.tasks.splice(i, 1);
+      task.run();
+    }
+    if ((this.state as State) === 'idle') return;
+    const still = this.state === 'over' || this.state === 'choose';
+
+    // speed: a bit faster all the time, slower for a moment after a bonk
+    const R = this.R;
+    this.slowed = Math.max(0, this.slowed - dt);
+    const full = Math.min(R.speedMax, R.speed + this.world * R.speedPerWorld + Math.min(1, this.clock / R.length) * R.speedPerWorld);
+    const want = still ? 0 : full * (1 - this.slowed * 0.55) * (this.star > 0 ? 1.15 : 1);
+    this.speed += (want - this.speed) * Math.min(1, dt * (still ? 4 : 6));
+    this.stage.roadSpeed = this.speed;
+
+    if (!still) {
+      this.meters += this.speed * dt;
+      this.cooldown = Math.max(0, this.cooldown - dt);
+      this.safe = Math.max(0, this.safe - dt);
+      const hadStar = this.star > 0;
+      this.star = Math.max(0, this.star - dt);
+      if (hadStar && !this.star) this.safe = Math.max(this.safe, 1); // shrink safely
+      this.magnet = Math.max(0, this.magnet - dt);
+      this.hud.setTimers({ star: this.star, magnet: this.magnet }, { star: this.starTime, magnet: 9 });
+      this.moveHero(dt);
+      if (this.state === 'run') {
+        this.clock += dt;
+        if (this.clock < R.length) this.spawn(dt);
+        else if (!this.items.some((i) => i.z < 0 && !GOOD.has(i.kind))) this.addKing();
+      }
+      this.moveItems(dt);
+      this.moveShots(dt);
+      this.moveMarkers(dt);
+      if (this.king) this.moveKing(dt);
+      this.score = Math.floor(this.meters / 10) + this.points;
+      this.hud.setScore(this.score);
+      this.hud.setWave(`WORLD ${this.world + 1}${this.mode === 'hard' ? ' HARD' : ''}`, this.state === 'run' ? this.clock / (R.length + 5) : 1);
+    }
+    this.drawHero(dt);
+    this.stage.followX = this.x;
+  }
+}
+
+const tmp = new V();
+const tmp2 = new V();
+const scr = { x: 0, y: 0, k: 1 };
+const stripe = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

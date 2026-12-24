@@ -353,13 +353,15 @@ export function makeMound(color: number): THREE.Mesh {
   }));
 }
 
-export type PowerKind = 'triple' | 'giant' | 'freeze' | 'heart';
+export type PowerKind = 'triple' | 'giant' | 'freeze' | 'heart' | 'star' | 'magnet';
 
 /** Pictures on the power-up gems. */
 const POWER_ART: Record<PowerKind, { color: number; rows: string[] }> = {
   triple: { color: 0xffb000, rows: ['...WW...', '...WW...', '........', '.WW..WW.', '.WW..WW.', '........'] },
   giant: { color: 0x3a7bd5, rows: ['..WWWW..', '.WWWWWW.', '.WWWWWW.', '.WWWWWW.', '.WWWWWW.', '..WWWW..'] },
   freeze: { color: 0x18b8e0, rows: ['...WW...', '.W.WW.W.', '..WWWW..', '..WWWW..', '.W.WW.W.', '...WW...'] },
+  star: { color: 0x8a4dff, rows: ['...YY...', '...YY...', '.YYYYYY.', '..YYYY..', '..YYYY..', '.YY..YY.'] },
+  magnet: { color: 0x2fae5a, rows: ['.WW..WW.', '.RR..RR.', '.RR..RR.', '.RR..RR.', '.RRRRRR.', '..RRRR..'] },
   heart: { color: 0xffffff, rows: ['.RR..RR.', '.RRRRRR.', '.RRRRRR.', '..RRRR..', '...RR...', '........'] },
 };
 
@@ -373,7 +375,7 @@ export function makePower(kind: PowerKind): THREE.Group {
     }
     rows.forEach((r, y) => [...r].forEach((ch, x) => {
       if (ch === '.') return;
-      const c = ch === 'R' ? 0xff3b5c : WHITE;
+      const c = ch === 'R' ? 0xff3b5c : ch === 'Y' ? 0xffe14d : WHITE;
       const px = x - 4;
       const py = 2 - y;
       v.set(px, py, 5, c).set(-1 - px, py, -6, c).set(5, py, px, c).set(-6, py, px, c);
@@ -484,3 +486,80 @@ export const tuftGeo = (decor: string) => geo(`tuft-${decor}`, 0.12, (v) => {
   else if (decor === 'cacti') v.box(-1, 0, -1, 3, 2, 3, 0xc98f45).box(2, 0, 0, 2, 1, 2, 0xdba45c);
   else v.box(-2, 0, -1, 4, 2, 3, 0x6d617f).set(0, 2, 0, 0x7d7090);
 });
+
+// ---------- Goo Run: things on the road ----------
+
+export const makeCoin = () => mesh(geo('coin', 0.1, (v) => {
+  ['..YYYY..', '.YLLLLY.', 'YLLOOLLY', 'YLOLLLLY', 'YLOLLLLY', 'YLLOOLLY', '.YLLLLY.', '..YYYY..'].forEach((r, y) => [...r].forEach((ch, x) => {
+    if (ch !== '.') for (const z of [0, 1]) v.set(x - 4, 3 - y, z, ch === 'Y' ? 0xf0a000 : ch === 'O' ? 0xe08a00 : 0xffd83a);
+  }));
+}, 0), glowish, false);
+
+/** Each world has its own colours for walls and rocks. */
+const STONE: Record<string, [number, number, number]> = {
+  trees: [0x9aa3ad, 0xb4bcc8, 0x6fcb4f],
+  pines: [0x7fbfe8, 0xa6daf7, 0xffffff],
+  cacti: [0xc9763f, 0xdd8c50, 0xf6d58a],
+  crystals: [0x5b4a78, 0x76609a, 0xff8a2a],
+};
+
+/** Low: jump over it or go around. */
+export const makeRock = (decor: string) => mesh(geo(`rock-${decor}`, 0.15, (v) => {
+  const [a, b, top] = STONE[decor];
+  v.box(-6, 0, -4, 12, 3, 8, a).box(-5, 3, -3, 9, 2, 6, b).box(-4, 5, -2, 6, 1, 4, top).box(4, 0, 2, 3, 2, 3, b);
+}));
+
+/** Tall: you must go around. */
+export const makeWall = (decor: string) => mesh(geo(`wall-${decor}`, 0.25, (v) => {
+  const [a, b, top] = STONE[decor];
+  for (let y = 0; y < 11; y++) for (let x = -4; x < 4; x++) for (let z = -2; z < 2; z++) v.set(x, y, z, (Math.floor((x + (y & 2)) / 4) + (y >> 1)) & 1 ? a : b);
+  v.box(-4, 11, -2, 8, 1, 4, top).box(-4, 12, -2, 2, 1, 4, top).box(2, 12, -2, 2, 1, 4, top);
+  // a big red X that says "not this way"
+  for (let i = 0; i < 5; i++) v.set(i - 2, 3 + i, 1, 0xff3b4d).set(2 - i, 3 + i, 1, 0xff3b4d);
+}));
+
+/** Lies across the whole road: jump! */
+export const makeLog = () => mesh(geo('log', 0.18, (v) => {
+  for (let x = -21; x < 21; x++) for (let y = 0; y < 5; y++) for (let z = -2; z < 3; z++) {
+    if (Math.hypot(y - 2, z) < 2.7) v.set(x, y, z, Math.abs(x + 0.5) > 20 ? 0xe8c08a : (x + y * 3) % 7 === 0 ? 0x6b4423 : 0x8a5a30);
+  }
+  for (const x of [-14, -4, 9]) v.box(x, 4, -1, 2, 2, 2, 0x5fbf4a);
+}));
+
+/** Hangs across the whole road: duck! */
+export const makeBeam = () => {
+  const g = new THREE.Group();
+  g.add(mesh(geo('beam', 0.2, (v) => {
+    v.box(-20, 0, -1, 2, 15, 2, 0x7a4e2a).box(18, 0, -1, 2, 15, 2, 0x7a4e2a);
+    for (let x = -18; x < 18; x++) for (let y = 7; y < 14; y++) for (const z of [-1, 0]) v.set(x, y, z, (Math.floor((x + y + 40) / 3)) & 1 ? 0xffd23f : 0x2a2a3a);
+    // an arrow pointing down on each lane
+    for (const c of [-12, 0, 12]) v.box(c - 1, 11, 1, 2, 2, 1, WHITE).box(c - 4, 10, 1, 8, 1, 1, WHITE).box(c - 3, 9, 1, 6, 1, 1, WHITE).box(c - 2, 8, 1, 4, 1, 1, WHITE).box(c - 1, 7, 1, 2, 1, 1, WHITE);
+  })));
+  return g;
+};
+
+/** Water (or lava!) across the road: jump! */
+export const makeRiver = (lava: boolean, bank: number) => {
+  const g = new THREE.Group();
+  g.add(mesh(geo(`river-${lava}`, 0.4, (v) => {
+    for (let x = -18; x < 18; x++) for (let z = -3; z < 3; z++) v.set(x, 0, z, lava ? ((x + z) % 3 ? 0xff5a1f : 0xffc23f) : (x * 2 + z) % 5 ? 0x2f9df0 : 0x9fdcff);
+  }, 0.08), glowMat, false));
+  g.children[0].scale.y = 0.1;
+  g.add(mesh(geo(`bank-${bank}`, 0.4, (v) => {
+    for (let x = -18; x < 18; x++) for (const z of [-4, 3]) if ((x * 7 + z) % 5) v.set(x, 0, z, bank);
+  })));
+  g.children[1].scale.y = 0.45;
+  return g;
+};
+
+export const makeBoulder = (decor: string) => mesh(geo(`boulder-${decor}`, 0.2, (v) => {
+  const [a, b] = STONE[decor];
+  v.blob(5.2, 5.2, 5.2, 0, (x, y, z) => ((x * 3 + y * 5 + z * 7) % 5 === 0 ? darker(a, 0.75) : (x + y + z) & 1 ? a : b), 2.1);
+}));
+
+/** The wide roller Kings push at you. */
+export const makeRoller = () => mesh(geo('roller', 0.2, (v) => {
+  for (let x = -18; x < 18; x++) for (let y = -2; y < 3; y++) for (let z = -2; z < 3; z++) {
+    if (Math.hypot(y, z) < 2.8) v.set(x, y, z, Math.floor((x + 40) / 4) & 1 ? 0xff5a4d : WHITE);
+  }
+}));
