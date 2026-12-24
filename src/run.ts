@@ -1,6 +1,6 @@
-// Goo Run: the hero runs by himself and things come at you. Change lane, jump,
-// duck, stomp on goos — or get bonked. Every level is faster than the last, and
-// after every third one a King blocks
+// Goo Run: the hero runs by himself. HUG the goos and they follow in a parade;
+// bring them home through the gate at the end of the level. Bump into something
+// and some of them run off. Every level is faster, and after every third a King blocks
 // the road and rolls things at you.
 //
 // The trick behind every running game: the hero stays put and the WORLD moves
@@ -13,13 +13,14 @@ import { music, sfx } from './audio';
 import type { Result } from './game';
 import type { Hud } from './hud';
 import {
-  GOO_COLORS, type GooModel, type Hero, makeArch, makeBall, makeBeam, makeBoulder, makeBubble, makeCoin, makeCrate, makeDeck, makeGate, makeGoo, makeGooHero, makeHero, makeKing, makeLob, makeLog, makePit, makePlank, makePower,
+  GOO_COLORS, type GooModel, type Hero, makeArch, makeBall, makeBeam, makeBoulder, makeBubble, makeCoin, makeCrate, makeDeck, makeGate, makeGoo, makeGooHero, makeHero, makeKing, makeLob, makeLog, makePit, makePlane, makePlank, makePower,
   makePup, makeRiver, makeRock, makeRoller, makeRope, makeWall, type Pup, ROPE_LENGTH,
 } from './models';
 import { fetchTopScores, type ScoreEntry } from './leaderboard';
 import { type ItemKind, PATTERNS, type Put } from './patterns';
+import { addSaved } from './prefs';
 import type { Stage } from './stage';
-import { RUN_UPGRADES, type RunUpgradeId, SPELLS, type SpellId, type Upgrade } from './upgrades';
+import { RUN_UPGRADES, type RunUpgradeId, type SpellId, type Upgrade } from './upgrades';
 import { RUN_WORLDS, WORLDS } from './worlds';
 
 const V = THREE.Vector3;
@@ -38,16 +39,27 @@ const SHAPE: Record<ItemKind, [number, number, number, number]> = {
   ball: [0.65, 0.8, 0, 1.4], roller: [0.4, 9, 0, 0.9],
 };
 const GOOD = new Set<ItemKind>(['coin', 'heart', 'star', 'magnet', 'orb']);
-const GOOS = new Set<ItemKind>(['goo', 'bomb', 'golden', 'flyer']);
+/** Grumpy goos: stomp them or splat them. */
+const GOOS = new Set<ItemKind>(['bomb']);
+const FRIENDS = new Set<ItemKind>(['goo', 'golden']);
+
+type BuddyLook = 'purple' | 'orange' | 'steel' | 'gold';
+const BUDDY_LOOKS = ['purple', 'orange', 'steel'] as const;
+/** The last goo you hugged decides which magic you get. */
+const MAGIC_OF: Partial<Record<BuddyLook, SpellId>> = { purple: 'gooey', orange: 'blocks', steel: 'frosty' };
+const SPELL_NAME: Record<SpellId, string> = { gooey: 'GOO', blocks: 'BLOCKS', frosty: 'FROST' };
+const PARADE_SHOWN = 7;
+/** Bring this many home in one level to get a heart back. */
+const THANKS = 8;
 /** Snowballs fly over these. */
-const LOW = new Set<ItemKind>(['gate', 'pit', 'log', 'river', 'beam', 'roller', 'rock']);
+const LOW = new Set<ItemKind>(['goo', 'golden', 'gate', 'pit', 'log', 'river', 'beam', 'roller', 'rock']);
 
 /** A hole in the road. */
 interface Pit {
   half: number;
   planks: number[];
   covered?: boolean; // closed by magic
-  ropes: { lane: number; m: THREE.Mesh; used: boolean }[];
+  ropes: { lane: number; m: THREE.Group; string: THREE.Mesh; disc: THREE.Mesh; used: boolean }[];
 }
 
 export interface Item {
@@ -60,6 +72,7 @@ export interface Item {
   t: number;
   alive: boolean;
   goo?: GooModel;
+  look?: BuddyLook;
   pit?: Pit;
   colors: number[];
 }
@@ -78,11 +91,13 @@ const HINTS: Partial<Record<ItemKind, [string, string]>> = {
   river: ['jump', keys ? 'Up arrow: jump!' : 'Swipe up to jump!'],
   beam: ['duck', keys ? 'Down arrow: duck!' : 'Swipe down to duck!'],
   pit: ['jump', keys ? 'Up arrow: jump!' : 'Swipe up to jump!'],
-  goo: ['stomp', keys ? 'Jump on goos, or click to throw!' : 'Jump on goos, or tap to throw!'],
+  goo: ['hug', 'Hug the goos!'],
+  bomb: ['stomp', keys ? 'Grumpy goo! Jump on him or click!' : 'Grumpy goo! Jump on him or tap!'],
+  flyer: ['duck', keys ? 'Down arrow: duck!' : 'Swipe down to duck!'],
 };
 
-const ROPE_HINT: [string, string] = ['rope', 'Jump and grab the rope!'];
-const PLANK_HINT: [string, string] = ['plank', 'Get on the bridge!'];
+const ROPE_HINT: [string, string] = ['rope', 'Jump and grab the yo-yo!'];
+const PLANK_HINT: [string, string] = ['plank', 'Get on the train track!'];
 
 export class Run {
   state: State = 'idle';
@@ -109,7 +124,12 @@ export class Run {
   private t = 0;
   private clock = 0; // seconds into this level
   private gateSent = false;
-  private gang: { root: THREE.Group; goos: GooModel[]; left: number } | null = null; // goos chasing behind
+  /** Goos following you. All of them are counted; only the first few are drawn. */
+  buddies: BuddyLook[] = [];
+  private parade: GooModel[] = [];
+  private trail: { x: number; y: number; t: number }[] = [];
+  private hugs = 0;
+  private home = 0; // brought home in this run
   private rivals: ScoreEntry[] = []; // scores still to beat, lowest first
   private leader: number | undefined; // the best score on the board (unknown when offline)
   private meters = 0;
@@ -177,7 +197,9 @@ export class Run {
     this.tasks = [];
     this.king = null;
     this.pup = null;
-    this.gang = null;
+    this.buddies = [];
+    this.parade = [];
+    this.trail = [];
     this.touch = null;
     this.state = 'idle';
     this.rope = this.bubble = null;
@@ -210,7 +232,8 @@ export class Run {
     this.hud.setCombo(0);
     this.hud.setLoot(RUN_UPGRADES, this.lv);
     this.hud.setTimers({}, {});
-    this.makeGang();
+    this.hugs = this.home = 0;
+    this.hud.setBuddies(0);
     this.findRivals();
     this.gooMe = makeGooHero(color);
     this.gooMe.body.rotation.y = Math.PI;
@@ -221,16 +244,9 @@ export class Run {
     this.hud.glow(null);
     music.start();
     this.hud.setWave('LEVEL 1', 0);
-    this.hud.setPower('blocks', 'MAGIC');
-    // first, pick your magic
-    this.state = 'choose';
-    this.hud.choose(SPELLS, {}, (id) => {
-      if (this.state !== 'choose') return;
-      this.spell = (id ?? 'blocks') as SpellId;
-      this.hud.setPower(this.spell, 'MAGIC');
-      sfx.pick();
-      this.enterWorld();
-    }, 'Pick your magic!');
+    this.spell = 'gooey';
+    this.hud.setPower(this.spell, SPELL_NAME[this.spell]);
+    this.enterWorld();
   }
 
   /** Public so play-tests can jump ahead. */
@@ -249,8 +265,7 @@ export class Run {
     music.setMood(this.place, false, this.level);
     sfx.wave();
     const w = WORLDS[this.place];
-    this.hud.banner(`LEVEL ${this.level}`, this.level > 1 ? w.name : 'The goos want a hug. Run!', w.banner);
-    this.chase(2.6);
+    this.hud.banner(`LEVEL ${this.level}`, this.level > 1 ? w.name : 'Hug the goos. Bring them home!', w.banner);
   }
 
   private get fullSpeed(): number {
@@ -259,7 +274,7 @@ export class Run {
 
   /** Through the finish gate: the next level starts without stopping. */
   private finishLevel(): void {
-    const prize = this.level * 10;
+    const prize = this.level * 10 + this.bringHome();
     this.addPoints(prize);
     sfx.saved();
     for (const x of [-3.4, 3.4]) this.stage.burst(tmp.set(x, 3, -3), [0xffe14d, 0xff5a7a, 0x36c5f0, 0x7ee08a, 0xffffff], 26, 10, 0.24);
@@ -309,41 +324,88 @@ export class Run {
     this.showRival();
   }
 
-  // ---------- the goo gang behind you ----------
+  // ---------- the buddy parade ----------
 
-  private makeGang(): void {
-    const root = new THREE.Group();
-    const goos = (['purple', 'bomb', 'pink'] as const).map((look, i) => {
-      const g = makeGoo(look);
-      g.body.position.x = (i - 1) * 1.9;
-      g.body.rotation.y = Math.PI;
-      root.add(g.body);
-      return g;
-    });
-    root.position.z = 9;
-    this.layer.add(root);
-    this.gang = { root, goos, left: 0 };
+  /** Hug a goo: he joins the parade, and his colour decides your magic. */
+  private hug(it: Item): void {
+    this.remove(it);
+    const count = it.kind === 'golden' ? 3 : 1;
+    const look = it.look ?? 'purple';
+    for (let i = 0; i < count; i++) this.addBuddy(look);
+    this.hugs += count;
+    this.addPoints(it.kind === 'golden' ? 10 : 2, it);
+    this.stage.burst(tmp.set(it.x, 1.6, 0), [0xff5a7a, 0xff9bb0, 0xffffff], 14, 5, 0.2, 5);
+    if (it.kind === 'golden') sfx.golden();
+    else {
+      sfx.pop();
+      sfx.coin();
+    }
+    if (this.magic <= 0 && it.kind === 'goo') this.setSpell(MAGIC_OF[look] ?? 'gooey');
+    this.fill(MAGIC.GOO * count);
   }
 
-  /** They catch up for a moment at the start, and every time you get bonked. */
-  private chase(seconds: number): void {
-    if (this.gang) this.gang.left = seconds;
+  private setSpell(spell: SpellId): void {
+    if (this.spell === spell) return;
+    this.spell = spell;
+    this.hud.setPower(spell, SPELL_NAME[spell]);
   }
 
-  private moveGang(dt: number): void {
-    const g = this.gang;
-    if (!g) return;
-    g.left -= dt;
-    const z = this.state === 'over' ? 0.9 : g.left > 0 ? 2.1 : 9;
-    g.root.position.z += (z - g.root.position.z) * Math.min(1, dt * (g.left > 0 || this.state === 'over' ? 5 : 1.6));
-    g.root.position.x += (this.x * 0.8 - g.root.position.x) * Math.min(1, dt * 5);
-    g.root.visible = g.root.position.z < 7;
-    g.goos.forEach((o, i) => {
-      const s = Math.abs(Math.sin(this.t * 9 + i));
-      o.body.position.y = s * 0.7;
-      o.body.position.z = i === 1 ? 1.9 : 0;
-      o.body.scale.set(1.08 - s * 0.14, 0.9 + s * 0.16, 1.08 - s * 0.14);
+  private addBuddy(look: BuddyLook): void {
+    this.buddies.push(look);
+    this.hud.setBuddies(this.buddies.length);
+    if (this.parade.length >= PARADE_SHOWN) return;
+    const m = makeGoo(look, false);
+    m.body.rotation.y = Math.PI;
+    this.layer.add(m.body);
+    this.parade.push(m);
+  }
+
+  private dropBuddies(n: number): number {
+    const lost = Math.min(n, this.buddies.length);
+    this.buddies.length -= lost;
+    while (this.parade.length > this.buddies.length) {
+      const m = this.parade.pop()!;
+      tmp.copy(m.body.position);
+      this.stage.burst(tmp, [0xffffff, 0xcf9dff, 0xffc070], 12, 6, 0.2);
+      m.body.removeFromParent();
+    }
+    this.hud.setBuddies(this.buddies.length);
+    return lost;
+  }
+
+  /** They do what you just did, a moment later: a wave of little jumps. */
+  private moveParade(): void {
+    this.trail.unshift({ x: this.x, y: this.y, t: this.t });
+    while (this.trail.length > 2 && this.trail[this.trail.length - 1].t < this.t - 0.9) this.trail.pop();
+    this.parade.forEach((m, i) => {
+      const when = this.t - 0.1 - i * 0.085;
+      const was = this.trail.find((p) => p.t <= when) ?? this.trail[this.trail.length - 1];
+      const hop = Math.abs(Math.sin(this.t * 9 + i * 0.9));
+      m.body.position.set(was.x + (i % 2 ? 0.62 : -0.62), Math.max(this.state === 'over' ? 0 : was.y, 0) + hop * 0.35, 1.25 + i * 0.62);
+      m.body.scale.set(0.62 - hop * 0.05, 0.54 + hop * 0.1, 0.62 - hop * 0.05);
     });
+  }
+
+  /** Through the front door: everyone in the parade is safe. */
+  private bringHome(): number {
+    const n = this.buddies.length;
+    if (!n) return 0;
+    this.home += n;
+    addSaved(n);
+    for (const m of this.parade) {
+      this.stage.burst(tmp.copy(m.body.position), [0xff5a7a, 0xffe14d, 0xffffff], 10, 8, 0.22);
+      m.body.removeFromParent();
+    }
+    this.parade = [];
+    this.buddies = [];
+    this.hud.setBuddies(0);
+    this.hud.shout(`${n} ${n === 1 ? 'BUDDY' : 'BUDDIES'} HOME! +${n * 5}`, '#ffb3d1');
+    // a big group says thank you with a heart
+    if (n >= THANKS && this.hearts < this.R.hearts) {
+      this.gainHeart();
+      this.hud.shout('THANK YOU! +1 HEART', '#ff9bb0');
+    }
+    return n * 5;
   }
 
   // ---------- moves ----------
@@ -483,7 +545,7 @@ export class Run {
       if (!it.alive || it.z < -34) continue;
       if (it.pit) this.coverPit(it, this.spell === 'blocks');
       else if (this.spell === 'frosty') it.roll = 0;
-      else if (!GOOD.has(it.kind) && !GOOS.has(it.kind) && it.kind !== 'gate' && it.z < -1) {
+      else if (!GOOD.has(it.kind) && !GOOS.has(it.kind) && !FRIENDS.has(it.kind) && it.kind !== 'gate' && it.z < -1) {
         // walls, logs, beams ... all become coins
         this.remove(it);
         this.stage.burst(tmp.set(it.x, 1, it.z), [0xffc928, 0xffe680, 0xffffff], 14, 7, 0.28);
@@ -580,7 +642,8 @@ export class Run {
       else tmp.set(x + sway * 0.4, 2.5, it.z + p.half - 0.7);
       r.m.position.set(tmp.x, tmp.y, tmp.z - it.z);
       tmp2.set(x, 10.2, it.z);
-      r.m.scale.z = tmp.distanceTo(tmp2) / ROPE_LENGTH;
+      r.string.scale.z = tmp.distanceTo(tmp2) / ROPE_LENGTH;
+      r.disc.rotation.x = this.t * (held ? 14 : 2);
       it.root.updateMatrixWorld();
       r.m.lookAt(tmp2);
     }
@@ -672,46 +735,48 @@ export class Run {
     const w = WORLDS[this.place];
     const d = w.decor;
     let goo: GooModel | undefined;
+    let look: BuddyLook | undefined;
     let pit: Pit | undefined;
     let colors: number[] = [w.dirt, 0xffffff];
     let root: THREE.Object3D;
-    const gooOf = (look: 'purple' | 'pink' | 'bomb' | 'gold' | 'teal') => {
-      goo = makeGoo(look);
-      colors = GOO_COLORS[look].slice();
+    const gooOf = (kindOf: BuddyLook | 'bomb') => {
+      goo = makeGoo(kindOf, false);
+      if (kindOf !== 'bomb') look = kindOf;
+      colors = GOO_COLORS[kindOf].slice();
       const g = new THREE.Group();
       g.add(goo.body);
       return g;
     };
     switch (kind) {
-      case 'rock': root = makeRock(d); break;
-      case 'wall': case 'slider': root = makeWall(d); break;
+      case 'rock': root = makeRock(); break;
+      case 'wall': case 'slider': root = makeWall(); break;
       case 'crate': root = makeCrate(); break;
       case 'log': root = makeLog(); break;
-      case 'river': root = makeRiver(d === 'crystals', w.dirt); break;
+      case 'river': root = makeRiver(); break;
       case 'beam': root = makeBeam(); break;
       case 'pit': {
         const len = hole?.len ?? 4;
-        root = makePit(len, w.dirt, d === 'crystals');
+        root = makePit(len, w.dirt, d === 'crystals' ? 'lava' : d === 'toys' ? 'rug' : 'water');
         pit = { half: len / 2, planks: hole?.planks ?? [], ropes: [] };
         for (const l of pit.planks) {
           const m = makePlank(len);
           m.position.x = RUN_LANES[l];
           root.add(m);
         }
-        if (hole?.ropes?.length) root.add(makeArch(d));
+        if (hole?.ropes?.length) root.add(makeArch());
         for (const l of hole?.ropes ?? []) {
-          const m = makeRope();
-          root.add(m);
-          pit.ropes.push({ lane: l, m, used: false });
+          const yo = makeRope();
+          root.add(yo.root);
+          pit.ropes.push({ lane: l, m: yo.root, string: yo.string, disc: yo.disc, used: false });
         }
         break;
       }
       case 'gate': root = makeGate(); break;
-      case 'boulder': root = makeBoulder(d); break;
-      case 'goo': root = gooOf(Math.random() < 0.5 ? 'purple' : 'pink'); break;
+      case 'boulder': root = makeBoulder(); break;
+      case 'goo': root = gooOf(BUDDY_LOOKS[Math.floor(Math.random() * 3)]); break;
       case 'bomb': root = gooOf('bomb'); break;
       case 'golden': root = gooOf('gold'); break;
-      case 'flyer': root = gooOf('teal'); break;
+      case 'flyer': root = makePlane(); break;
       case 'coin': root = makeCoin(); break;
       case 'ball': root = makeLob(); break;
       case 'roller': root = makeRoller(); break;
@@ -720,7 +785,7 @@ export class Run {
     }
     const wide = SHAPE[kind][1] > 5;
     const base = kind === 'coin' ? 0.9 : kind === 'boulder' ? 1.05 : kind === 'ball' ? 0.75 : kind === 'roller' ? 0.5 : kind === 'orb' || kind === 'heart' || kind === 'star' || kind === 'magnet' ? 1.2 : 0;
-    const it: Item = { kind, root, x: wide ? 0 : RUN_LANES[lane], y: y ?? base, z, roll: 0, t: rand(0, 6), alive: true, goo, pit, colors };
+    const it: Item = { kind, root, x: wide ? 0 : RUN_LANES[lane], y: y ?? base, z, roll: 0, t: rand(0, 6), alive: true, goo, look, pit, colors };
     root.position.set(it.x, it.y, z);
     this.layer.add(root);
     this.items.push(it);
@@ -778,7 +843,7 @@ export class Run {
       if (!it.alive) continue;
       it.t += dt;
       if (it.kind === 'boulder' && it.z > -32) it.roll = 5;
-      if (it.goo && it.kind !== 'flyer' && it.z > -24 && !this.on('frosty')) it.roll = this.overPit(it.z + 1) ? 0 : 3; // they run at you!
+      if (it.goo && it.z > -24 && !this.on('frosty')) it.roll = this.overPit(it.z + 1) ? 0 : 3; // they run at you!
       it.z += (this.speed + it.roll) * dt;
       const b = it.root;
       if (it.kind === 'slider') it.x = Math.sin(it.t * 1.5) * 2.4;
@@ -794,18 +859,14 @@ export class Run {
       else if (it.kind === 'orb' || it.kind === 'star' || it.kind === 'magnet' || it.kind === 'heart') {
         b.rotation.y = this.t * 2.5;
         it.y = 1.2 + Math.sin(it.t * 4) * 0.15;
+      } else if (it.kind === 'flyer') {
+        it.y = 1.6 + Math.sin(it.t * 4) * 0.1;
+        b.rotation.z = Math.sin(it.t * 3) * 0.25;
       } else if (it.goo) {
         const g = it.goo;
-        if (it.kind === 'flyer') {
-          it.y = 1.55 + Math.sin(it.t * 4) * 0.12;
-          const f = Math.sin(it.t * 16) * 0.7;
-          g.wings![0].rotation.z = f;
-          g.wings![1].rotation.z = -f;
-        } else {
-          const s = Math.abs(Math.sin(it.t * 4));
-          g.body.position.y = s * 0.22;
-          g.body.scale.set(1.08 - s * 0.1, 0.9 + s * 0.12, 1.08 - s * 0.1);
-        }
+        const s = Math.abs(Math.sin(it.t * 4));
+        g.body.position.y = s * 0.22;
+        g.body.scale.set(1.08 - s * 0.1, 0.9 + s * 0.12, 1.08 - s * 0.1);
       }
       b.position.set(it.x, it.y, it.z);
 
@@ -838,13 +899,17 @@ export class Run {
       if (Math.abs(it.y - mid) < 1.45) this.collect(it);
       return;
     }
+    if (FRIENDS.has(it.kind)) {
+      if (this.y < 2.2) this.hug(it);
+      return;
+    }
     const goo = this.on('gooey');
     const tall = this.ducking > 0 || goo ? 1.05 : 2.1;
     if (goo && (GOOS.has(it.kind) || it.kind === 'ball')) {
-      // friends! a hug and a present
+      // nobody can be grumpy with another goo: they want a hug too
       this.remove(it);
       this.addPoints(4, it);
-      this.stomps++;
+      if (it.kind === 'bomb') this.addBuddy('purple');
       this.stage.burst(tmp.set(it.x, 1.6, 0), [0xff5a7a, 0xff9bb0, 0xffffff], 14, 5, 0.2, 5);
       this.hud.pop('hug!', this.stage.toScreen(tmp.set(it.x, 2.6, 0), scr));
       sfx.coin();
@@ -920,9 +985,8 @@ export class Run {
     this.remove(it);
     this.stomps++;
     this.fill(MAGIC.GOO);
-    this.addPoints((it.kind === 'golden' ? 10 : 2) + bonus, it);
+    this.addPoints(2 + bonus, it);
     this.stage.burst(tmp.set(it.x, 0.8, it.z), [it.colors[0], it.colors[0], it.colors[1], 0xffffff], 20, 7, 0.24);
-    if (it.kind === 'golden') sfx.golden();
     if (it.kind === 'bomb') this.boom(it);
   }
 
@@ -934,7 +998,7 @@ export class Run {
     this.stage.burst(tmp2, [0xff7a1f, 0xffd23f, 0xffffff, 0x555566], 34, 11, 0.32);
     this.stage.shake(0.3, 0.25);
     for (const o of [...this.items]) {
-      if (!o.alive || o === at || GOOD.has(o.kind) || o.kind === 'river' || o.kind === 'gate' || o.pit || Math.abs(o.z - at.z) > 5) continue;
+      if (!o.alive || o === at || GOOD.has(o.kind) || o.kind === 'river' || o.kind === 'gate' || o.pit || FRIENDS.has(o.kind) || Math.abs(o.z - at.z) > 5) continue;
       if (GOOS.has(o.kind)) this.splat(o);
       else {
         this.remove(o);
@@ -961,7 +1025,11 @@ export class Run {
       return false;
     }
     this.slowed = 1;
-    this.chase(2.4);
+    // a bump also scares some buddies away
+    if (this.buddies.length) {
+      const lost = this.dropBuddies(3);
+      this.hud.shout(`${lost} ${lost === 1 ? 'BUDDY' : 'BUDDIES'} RAN OFF!`, '#ffc0ca');
+    }
     this.hearts--;
     this.hud.setHearts(this.hearts);
     this.hud.hurt();
@@ -974,7 +1042,7 @@ export class Run {
     sfx.gameOver();
     this.hud.banner('Oh no!', what, '#ffffff');
     this.after(2, () => this.onOver({
-      game: GAME, score: this.score, mode: this.mode, level: this.level, leader: this.leader, summary: `Level ${this.level} · ${Math.floor(this.meters)} metres · ${this.coins} coins · ${this.stomps} goos · ${this.score} points`,
+      game: GAME, score: this.score, mode: this.mode, level: this.level, leader: this.leader, summary: `Level ${this.level} · ${Math.floor(this.meters)} metres · ${this.home} buddies home · ${this.score} points`,
     }));
     return true;
   }
@@ -1233,7 +1301,7 @@ export class Run {
     }
     this.stage.setHoles(this.items.filter((i) => i.pit && i.alive).map((i) => [i.z - i.pit!.half, i.z + i.pit!.half]));
     this.drawHero(dt);
-    this.moveGang(dt);
+    this.moveParade();
     this.stage.followX = this.x;
   }
 }

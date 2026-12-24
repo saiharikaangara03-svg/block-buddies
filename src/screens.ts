@@ -5,7 +5,7 @@ import { button, el, icon } from './dom';
 import { isMuted, sfx, toggleMute } from './audio';
 import { fetchTopScores, saveErrorKind, submitScore, type ScoreEntry, useMock } from './leaderboard';
 import { checkName, cleanName, HERO_COLORS, NAME_MAX } from './names';
-import { getGame, getHeroColor, getLastName, setGame, setHeroColor, setLastName } from './prefs';
+import { getGame, getHeroColor, getLastName, getSaved, setGame, setHeroColor, setLastName } from './prefs';
 import type { Result } from './game';
 
 export interface ScreenActions {
@@ -105,7 +105,8 @@ export class Screens {
 
   title(): void {
     let game = getGame();
-    const tips: Record<GameId, string> = { run: 'Highest score wins the crown!', fort: 'Throw snowballs. Protect the fort!' };
+    const saved = getSaved();
+    const tips: Record<GameId, string> = { run: 'Hug goos. Bring your buddies home!', fort: 'Throw snowballs. Protect the fort!' };
     const tip = el('p.tip', tips[game]);
     const tabs = (['run', 'fort'] as GameId[]).map((g) => {
       const b = button(GAME_NAMES[g], g === game ? 'tab.on' : 'tab', () => {
@@ -118,7 +119,7 @@ export class Screens {
       return b;
     });
     this.open('title',
-      el('div.logo', el('h1', 'BLOCK BUDDIES'), el('p', 'vs. the GOO')),
+      el('div.logo', el('h1', 'BLOCK BUDDIES'), el('p', '& the GOO'), saved ? el('div.town', `Buddy Town: ${saved} saved${saved < 80 ? ` · next house at ${(Math.floor(saved / 10) + 1) * 10}` : ''}`) : null),
       el('div.menu',
         el('div.pick', el('div.row', ...tabs), tip),
         el('div.row',

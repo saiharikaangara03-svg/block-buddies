@@ -12,8 +12,9 @@ import { music, sfx } from './audio';
 import type { Hud } from './hud';
 import {
   GOO_COLORS, type GooLook, type GooModel, type Hero, makeBall, makeCrate, makeGoo, makeHero, makeIceBlock, makeKing, makeLob, makeMound, makePower,
-  makePup, makeShard, makeSnowman, type PowerKind, type Pup,
+  makeHouse, makePup, makeShard, makeSnowman, type PowerKind, type Pup,
 } from './models';
+import { getSaved } from './prefs';
 import { pathX, type Stage } from './stage';
 import { UPGRADES, type Upgrade, type UpgradeId } from './upgrades';
 import { WORLDS, worldForWave } from './worlds';
@@ -202,6 +203,28 @@ export class Game {
       model.body.userData = { i, s };
       this.layer.add(model.body);
     });
+    this.showTown();
+  }
+
+  /** Buddy Town: every goo you ever brought home, and a house for every 10. */
+  private showTown(): void {
+    const saved = getSaved();
+    const looks: GooLook[] = ['purple', 'orange', 'pink', 'mini', 'gold', 'lime'];
+    for (let i = 0; i < Math.min(16, saved); i++) {
+      const model = makeGoo(looks[i % looks.length]);
+      const s = 0.55;
+      model.body.position.set(((i * 5) % 17) - 8, 0, -5 - (i % 4) * 0.9);
+      model.body.rotation.y = Math.PI + ((i % 5) - 2) * 0.2;
+      model.body.userData = { i: i + 5, s };
+      this.layer.add(model.body);
+    }
+    for (let i = 0; i < Math.min(8, Math.floor(saved / 10)); i++) {
+      const h = makeHouse(i);
+      h.position.set((i % 2 ? 1 : -1) * (5 + Math.floor(i / 2) * 3.4), 0, 5.5 + (i % 3));
+      h.scale.setScalar(1.5);
+      h.receiveShadow = true;
+      this.layer.add(h);
+    }
   }
 
   private reset(color: string): void {

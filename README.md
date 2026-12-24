@@ -1,12 +1,13 @@
-# Block Buddies vs. the Goo
+# Block Buddies & the Goo
 
-A 3D blocky browser game: dodge, jump and stomp your way past the goo monsters, or defend the fort.
+A 3D blocky browser game: hug the goos, lead them home in a parade, and grow Buddy Town. Or defend the fort!
 Works on tablets, phones (sideways or upright) and laptops. Scores go to a shared, kid-safe Top 10.
 
 There are two games, picked on the title screen:
 
 ### Goo Run
-The hero runs, the goos chase him for a hug, and things come at him. Every level is faster. Highest score wins the crown!
+You're a tiny toy in a giant toy room. Hug the friendly goos and they follow you in a parade.
+Bring them home through the house at the end of each level. Highest score wins the crown!
 
 | Move | Tablet | Keyboard |
 | --- | --- | --- |
@@ -18,12 +19,14 @@ The hero runs, the goos chase him for a hug, and things come at him. Every level
 
 On a phone, hold it upright and play with one thumb. Sideways works too.
 
-- **Magic, picked at the start:** coins and goos fill the button. *Block Magic* builds golden bridges and turns
-  walls into coins, *Goo Magic* turns you into a goo so goos are friends, *Frost Magic* slows time and freezes holes.
-- **Ropes, holes and bridges:** jump and grab a rope to swing across, or get on a plank bridge.
-- **Five worlds,** starting in the Goo Temple.
-- **Obstacles:** rocks, walls, logs, rivers, beams, rolling boulders, sliding walls and boom boxes.
-- **Stomp goos** by landing on them. Hop from one to the next for bonus points.
+- **Buddy parade:** hug purple, orange and blue goos. Bump into something and you lose a heart, and up to three buddies run off.
+- **Home:** every buddy you bring home is worth 5 points. Bring 8 or more in one level to get a lost heart back.
+- **Buddy Town:** saved goos show up on the title screen, with a new house for every 10. It's remembered on each device.
+- **Magic comes from your friends:** the last goo you hugged decides it. Orange: *Blocks* (build bridges, turn walls into
+  coins). Purple: *Goo* (become a goo; even grumpy ones love you). Blue: *Frost* (slow time, freeze holes).
+- **Grumpy red goos** want no hugs: jump on them, throw snow, or go around.
+- **Toys in the way:** letter blocks, toy cars, crayons, rulers, paint spills, beach balls and paper planes.
+- **Yo-yos and train tracks** take you across the big holes.
 - **Gifts:** star (become a giant and smash everything), coin magnet, heart.
 - **Levels:** run through the finish gate to reach the next one (+10 points × the level).
 - **Beat the leaderboard:** the game shows the next player to pass. Pass them all and you're number 1.

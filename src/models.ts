@@ -10,6 +10,9 @@ import { Vox } from './voxel';
 const WHITE = 0xffffff;
 const INK = 0x1b1430;
 const GOLD = 0xffc928;
+/** Toy-box colours: red, yellow, blue, green, orange, purple. */
+const TOY = [0xe8384f, 0xffc928, 0x2f8df0, 0x3fbf5a, 0xff8a1f, 0x9b5cf0];
+const anyToy = () => Math.floor(Math.random() * TOY.length);
 const SKIN = 0xffcf9f;
 
 /** Normal block paint, and paint that glows in the dark. */
@@ -467,24 +470,31 @@ export const decorGeo = {
     }),
     geo('mesa-rock', 0.3, (v) => v.box(-3, 0, -2, 6, 3, 5, 0xc9763f).box(-2, 3, -1, 4, 2, 3, 0xdd8c50)),
   ],
-  jungle: () => [
-    // tall jungle tree with hanging vines
-    geo('jungle-tree', 0.32, (v) => {
-      v.box(-1, 0, -1, 3, 15, 3, 0x6b4a2a).box(-3, 0, 0, 2, 2, 1, 0x6b4a2a).box(2, 0, -2, 2, 2, 1, 0x5a3d22);
-      v.box(-7, 14, -6, 14, 2, 13, 0x2f7a35).box(-5, 16, -5, 10, 2, 10, 0x3c9340).box(-3, 18, -3, 6, 1, 6, 0x57b04a);
-      for (const [x, z, n] of [[-7, -3, 7], [-6, 5, 5], [6, 1, 8], [3, 6, 6], [5, -6, 5], [-2, -6, 9]]) v.box(x, 14 - n, z, 1, n, 1, 0x4fa83a);
+  toys: () => [
+    // a wobbly tower of building bricks
+    geo('brick-tower', 0.4, (v) => {
+      [[0, 0, 4], [1, 0, 3], [-1, 1, 4], [0, -1, 3], [1, 0, 2]].forEach(([dx, dz, r], i) => {
+        const c = TOY[(i * 2 + 1) % TOY.length];
+        v.box(dx - r, i * 3, dz - r, r * 2, 3, r * 2, c);
+        for (let x = -r; x < r; x += 2) for (let z = -r; z < r; z += 2) v.set(dx + x, i * 3 + 3, dz + z, c);
+      });
     }),
-    // fern
-    geo('fern', 0.24, (v) => {
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) for (let i = 0; i < 6; i++) v.set(dx * i, [1, 3, 4, 4, 3, 1][i], dz * i, i % 2 ? 0x3f9a3c : 0x5fbf4a);
-      v.box(0, 0, 0, 1, 3, 1, 0x3f7a30);
+    // a teddy bear, sitting
+    geo('teddy', 0.32, (v) => {
+      const F = 0xc98a4e;
+      const L = 0xf0cfa0;
+      v.blob(4.6, 4.4, 4, 4, () => F, 2.5);
+      for (let x = -5; x < 5; x++) for (let y = 7; y < 15; y++) for (let z = -4; z < 4; z++) if (Math.hypot((x + 0.5) / 4.6, (y - 10.5) / 3.9, (z + 0.5) / 3.8) < 1) v.set(x, y, z, F);
+      v.box(-6, 13, -1, 3, 3, 2, F).box(3, 13, -1, 3, 3, 2, F).box(-7, 3, 1, 3, 3, 4, F).box(4, 3, 1, 3, 3, 4, F);
+      v.box(-6, 0, 2, 4, 3, 5, F).box(2, 0, 2, 4, 3, 5, F).box(-5, 1, 7, 2, 1, 1, L).box(3, 1, 7, 2, 1, 1, L);
+      v.box(-2, 9, 3, 4, 3, 2, L).box(-1, 11, 5, 2, 1, 1, INK).box(-3, 12, 3, 1, 1, 1, INK).box(2, 12, 3, 1, 1, 1, INK);
+      v.box(-2, 7, 3, 4, 1, 2, 0xff5a7a);
     }),
-    // an old goo idol, carved in stone, with gold eyes
-    geo('idol', 0.3, (v) => {
-      v.box(-5, 0, -4, 10, 2, 8, 0x8a7c5c);
-      v.box(-4, 2, -3, 8, 7, 6, 0xb0a07a).box(-3, 9, -2, 6, 1, 4, 0xb0a07a).box(-5, 4, -1, 1, 3, 2, 0x9a8b68).box(4, 4, -1, 1, 3, 2, 0x9a8b68);
-      for (const z of [-4, 3]) v.box(-3, 5, z, 2, 2, 1, GOLD).box(1, 5, z, 2, 2, 1, GOLD).box(-2, 3, z, 4, 1, 1, 0x4a4030);
-      for (const [x, y, z] of [[-4, 8, -3], [-4, 7, 2], [2, 9, 1], [3, 8, -3], [-3, 9, 0], [0, 9, -2]]) v.set(x, y, z, 0x5fa848);
+    // a giant pencil standing up
+    geo('pencil', 0.35, (v) => {
+      v.box(-2, 0, -2, 4, 2, 4, 0xff8cb0).box(-2, 2, -2, 4, 1, 4, 0xc8ced8);
+      for (let x = -2; x < 2; x++) v.box(x, 3, -2, 1, 16, 4, x & 1 ? 0xffc928 : 0xf0b010);
+      v.box(-2, 19, -2, 4, 1, 4, 0xf3d6a6).box(-1, 20, -1, 2, 2, 2, 0xf3d6a6).box(-1, 22, -1, 1, 1, 1, INK);
     }),
   ],
   crystals: () => [
@@ -504,7 +514,7 @@ export const tuftGeo = (decor: string) => geo(`tuft-${decor}`, 0.12, (v) => {
   if (decor === 'trees') v.box(0, 0, 0, 1, 3, 1, 0x4fa83a).set(0, 3, 0, WHITE).set(1, 3, 0, 0xffe14d).set(-1, 3, 0, 0xff8cc6).box(2, 0, 1, 1, 2, 1, 0x4fa83a).box(-2, 0, -1, 1, 2, 1, 0x4fa83a);
   else if (decor === 'pines') v.box(-2, 0, -2, 4, 2, 4, 0xdbe9fa).box(-1, 2, -1, 2, 1, 2, WHITE);
   else if (decor === 'cacti') v.box(-1, 0, -1, 3, 2, 3, 0xc98f45).box(2, 0, 0, 2, 1, 2, 0xdba45c);
-  else if (decor === 'jungle') v.box(0, 0, 0, 1, 5, 1, 0x5fbf4a).box(2, 0, 1, 1, 3, 1, 0x3f9a3c).box(-2, 0, -1, 1, 4, 1, 0x4fa83a).set(0, 5, 0, 0xff7a3a).set(-2, 4, -1, 0xffe14d);
+  else if (decor === 'toys') v.box(-3, 0, -1, 4, 2, 2, 0xe8384f).set(-3, 2, 0, 0xe8384f).set(-1, 2, 0, 0xe8384f).box(2, 0, 1, 2, 2, 2, 0x3fbf5a).set(2, 2, 1, 0x3fbf5a);
   else v.box(-2, 0, -1, 4, 2, 3, 0x6d617f).set(0, 2, 0, 0x7d7090);
 });
 
@@ -516,74 +526,107 @@ export const makeCoin = () => mesh(geo('coin', 0.1, (v) => {
   }));
 }, 0), glowish, false);
 
-/** Each world has its own colours for walls and rocks. */
-const STONE: Record<string, [number, number, number]> = {
-  trees: [0x9aa3ad, 0xb4bcc8, 0x6fcb4f],
-  pines: [0x7fbfe8, 0xa6daf7, 0xffffff],
-  cacti: [0xc9763f, 0xdd8c50, 0xf6d58a],
-  crystals: [0x5b4a78, 0x76609a, 0xff8a2a],
-  jungle: [0x94866a, 0xb3a37e, 0x5fa848],
+/** Low: a toy car. Jump over it or go around. */
+export const makeRock = () => {
+  const c = anyToy();
+  return mesh(geo(`car-${c}`, 0.15, (v) => {
+    for (const x of [-6, 5]) for (const z of [-3, 2]) v.box(x, 0, z, 1, 2, 2, 0x2a2a3a);
+    v.box(-5, 1, -4, 10, 2, 8, TOY[c]).box(-4, 3, -3, 8, 2, 5, WHITE).box(-3, 3, 2, 6, 2, 1, 0x7fd0f5).box(-4, 5, -3, 8, 1, 5, TOY[c]);
+    v.box(-5, 2, 4, 2, 1, 1, 0xffe680).box(3, 2, 4, 2, 1, 1, 0xffe680).box(-2, 1, 4, 4, 1, 1, 0xc8ced8);
+  }));
 };
 
-/** Low: jump over it or go around. */
-export const makeRock = (decor: string) => mesh(geo(`rock-${decor}`, 0.15, (v) => {
-  const [a, b, top] = STONE[decor];
-  v.box(-6, 0, -4, 12, 3, 8, a).box(-5, 3, -3, 9, 2, 6, b).box(-4, 5, -2, 6, 1, 4, top).box(4, 0, 2, 3, 2, 3, b);
-}));
+const LETTERS: Record<string, string[]> = {
+  B: ['###.', '#..#', '###.', '#..#', '###.'],
+  U: ['#..#', '#..#', '#..#', '#..#', '.##.'],
+  D: ['###.', '#..#', '#..#', '#..#', '###.'],
+  Y: ['#..#', '#..#', '.###', '...#', '.##.'],
+};
+/** Tall: two big letter blocks. You must go around. */
+export const makeWall = () => {
+  const a = anyToy();
+  const b = (a + 1 + Math.floor(Math.random() * 4)) % TOY.length;
+  const l = pickLetter();
+  const k = pickLetter();
+  return mesh(geo(`letters-${a}-${b}-${l}-${k}`, 0.25, (v) => {
+    [[a, l], [b, k]].forEach(([c, letter], i) => {
+      const y = i * 7;
+      v.box(-4, y, -2, 8, 7, 4, TOY[c as number]).box(-3, y + 1, 1, 6, 5, 1, 0xfff6e0);
+      LETTERS[letter as string].forEach((r, n) => [...r].forEach((ch, x) => ch === '#' && v.set(x - 2, y + 5 - n, 1, TOY[c as number])));
+    });
+  }));
+};
+const pickLetter = () => 'BUDY'[Math.floor(Math.random() * 4)];
 
-/** Tall: you must go around. */
-export const makeWall = (decor: string) => mesh(geo(`wall-${decor}`, 0.25, (v) => {
-  const [a, b, top] = STONE[decor];
-  for (let y = 0; y < 11; y++) for (let x = -4; x < 4; x++) for (let z = -2; z < 2; z++) v.set(x, y, z, (Math.floor((x + (y & 2)) / 4) + (y >> 1)) & 1 ? a : b);
-  v.box(-4, 11, -2, 8, 1, 4, top).box(-4, 12, -2, 2, 1, 4, top).box(2, 12, -2, 2, 1, 4, top);
-  // a big red X that says "not this way"
-  for (let i = 0; i < 5; i++) v.set(i - 2, 3 + i, 1, 0xff3b4d).set(2 - i, 3 + i, 1, 0xff3b4d);
-}));
+/** Lies across the whole road: a giant crayon. Jump! */
+export const makeLog = () => {
+  const c = anyToy();
+  return mesh(geo(`crayon-${c}`, 0.18, (v) => {
+    const dark = darker(TOY[c], 0.6);
+    for (let x = -21; x < 21; x++) for (let y = 0; y < 5; y++) for (let z = -2; z < 3; z++) {
+      const r = x > 15 ? 2.7 - (x - 15) * 0.42 : 2.7;
+      if (Math.hypot(y - 2, z) < r) v.set(x, y, z, x > 15 ? TOY[c] : x === -17 || x === 12 || x === -18 || x === 13 ? dark : x < -18 || x > 13 ? TOY[c] : 0xfff3d6);
+    }
+    for (let x = -12; x < 8; x++) if (x % 5) v.set(x, 4, 0, dark).set(x, 2, 2, dark);
+  }));
+};
 
-/** Lies across the whole road: jump! */
-export const makeLog = () => mesh(geo('log', 0.18, (v) => {
-  for (let x = -21; x < 21; x++) for (let y = 0; y < 5; y++) for (let z = -2; z < 3; z++) {
-    if (Math.hypot(y - 2, z) < 2.7) v.set(x, y, z, Math.abs(x + 0.5) > 20 ? 0xe8c08a : (x + y * 3) % 7 === 0 ? 0x6b4423 : 0x8a5a30);
-  }
-  for (const x of [-14, -4, 9]) v.box(x, 4, -1, 2, 2, 2, 0x5fbf4a);
-}));
-
-/** Hangs across the whole road: duck! */
+/** Hangs across the whole road: a ruler on two pencils. Duck! */
 export const makeBeam = () => {
   const g = new THREE.Group();
-  g.add(mesh(geo('beam', 0.2, (v) => {
-    v.box(-20, 0, -1, 2, 15, 2, 0x7a4e2a).box(18, 0, -1, 2, 15, 2, 0x7a4e2a);
-    for (let x = -18; x < 18; x++) for (let y = 7; y < 14; y++) for (const z of [-1, 0]) v.set(x, y, z, (Math.floor((x + y + 40) / 3)) & 1 ? 0xffd23f : 0x2a2a3a);
+  g.add(mesh(geo('ruler', 0.2, (v) => {
+    for (const x of [-20, 18]) v.box(x, 0, -1, 2, 14, 2, 0xff8a1f).box(x, 14, -1, 2, 1, 2, 0xf3d6a6).box(x, 15, -1, 1, 1, 1, INK);
+    v.box(-18, 7, -1, 36, 7, 2, 0xffe27a);
+    for (let x = -18; x < 18; x++) for (let y = 13; y > (x % 5 === 0 ? 10 : 11); y--) if (x % 5 === 0 || x & 1) v.set(x, y, 0, 0x7a5a1a);
     // an arrow pointing down on each lane
-    for (const c of [-12, 0, 12]) v.box(c - 1, 11, 1, 2, 2, 1, WHITE).box(c - 4, 10, 1, 8, 1, 1, WHITE).box(c - 3, 9, 1, 6, 1, 1, WHITE).box(c - 2, 8, 1, 4, 1, 1, WHITE).box(c - 1, 7, 1, 2, 1, 1, WHITE);
+    for (const c of [-12, 0, 12]) v.box(c - 1, 10, 1, 2, 2, 1, 0xe8384f).box(c - 3, 9, 1, 6, 1, 1, 0xe8384f).box(c - 2, 8, 1, 4, 1, 1, 0xe8384f).box(c - 1, 7, 1, 2, 1, 1, 0xe8384f);
   })));
   return g;
 };
 
-/** Checkered finish line. */
-export const makeGate = () => mesh(geo('gate', 0.25, (v) => {
-  v.box(-18, 0, -1, 2, 36, 2, 0xffc21a).box(16, 0, -1, 2, 36, 2, 0xffc21a);
-  for (let x = -18; x < 18; x++) for (let y = 32; y < 38; y++) for (const z of [-1, 0]) v.set(x, y, z, ((x + 18) >> 1) + (y >> 1) & 1 ? 0x1b1430 : WHITE);
-  for (const x of [-18, 16]) v.box(x, 38, -1, 2, 2, 2, 0xff3b5c);
+/** Spilled rainbow paint across the road: jump! */
+export const makeRiver = () => {
+  const g = new THREE.Group();
+  g.add(mesh(geo('paint', 0.4, (v) => {
+    for (let x = -10; x < 10; x++) for (let z = -3; z < 3; z++) if (Math.abs(z + 0.5) < 2.6 || (x * 7 + z) % 3) v.set(x, 0, z, TOY[(z + 3) % TOY.length]);
+  }, 0.06), glowMat, false));
+  g.children[0].scale.y = 0.12;
+  const pot = mesh(geo('paint-pot', 0.2, (v) => {
+    v.box(-3, 0, -3, 6, 6, 6, 0xc8ced8).box(-2, 5, -2, 4, 1, 4, TOY[0]);
+    for (const y of [1, 4]) for (let i = -3; i < 3; i++) for (const e of [-3, 2]) v.set(i, y, e, 0x8f9bab).set(e, y, i, 0x8f9bab);
+  }));
+  pot.position.set(4.6, 0.6, 0);
+  pot.rotation.z = Math.PI / 2;
+  g.add(pot);
+  return g;
+};
+
+/** A beach ball rolling at you. */
+export const makeBoulder = () => mesh(geo('beach-ball', 0.2, (v) => v.blob(5.2, 5.2, 5.2, 0, (x, y, z) => {
+  if (Math.abs(x + 0.5) > 4) return WHITE;
+  const slice = Math.floor(((Math.atan2(y + 0.5, z + 0.5) + Math.PI) / (Math.PI * 2)) * 6) % 6;
+  return slice & 1 ? WHITE : TOY[[0, 2, 1][slice >> 1]];
+}, 2)));
+
+/** The end of a level: home! A big toy house you run through. */
+export const makeGate = () => mesh(geo('home', 0.25, (v) => {
+  for (const x of [-22, 16]) {
+    v.box(x, 0, -2, 6, 32, 3, 0xffb3cf);
+    for (let y = 3; y < 30; y += 9) v.box(x + 1, y, 1, 4, 5, 1, 0xffe9a6).box(x + 1, y + 2, 1, 4, 1, 1, WHITE);
+  }
+  v.box(-22, 32, -2, 44, 4, 3, WHITE);
+  for (let i = 0; i < 11; i++) v.box(-24 + i * 2, 36 + i, -3, 48 - i * 4, 1, 5, i & 1 ? 0xe8384f : 0xd02c46);
+  // a heart over the door
+  ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'].forEach((r, n) => [...r].forEach((ch, x) => ch === '#' && v.box((x - 4) * 1, 42 - n, 2, 1, 1, 1, 0xffe14d)));
 }));
 
-/** Water (or lava!) across the road: jump! */
-export const makeRiver = (lava: boolean, bank: number) => {
-  const g = new THREE.Group();
-  g.add(mesh(geo(`river-${lava}`, 0.4, (v) => {
-    for (let x = -18; x < 18; x++) for (let z = -3; z < 3; z++) v.set(x, 0, z, lava ? ((x + z) % 3 ? 0xff5a1f : 0xffc23f) : (x * 2 + z) % 5 ? 0x2f9df0 : 0x9fdcff);
-  }, 0.08), glowMat, false));
-  g.children[0].scale.y = 0.1;
-  g.add(mesh(geo(`bank-${bank}`, 0.4, (v) => {
-    for (let x = -18; x < 18; x++) for (const z of [-4, 3]) if ((x * 7 + z) % 5) v.set(x, 0, z, bank);
-  })));
-  g.children[1].scale.y = 0.45;
-  return g;
-};
-
-export const makeBoulder = (decor: string) => mesh(geo(`boulder-${decor}`, 0.2, (v) => {
-  const [a, b] = STONE[decor];
-  v.blob(5.2, 5.2, 5.2, 0, (x, y, z) => ((x * 3 + y * 5 + z * 7) % 5 === 0 ? darker(a, 0.75) : (x + y + z) & 1 ? a : b), 2.1);
+/** A paper plane that swoops at head height: duck or dodge. */
+export const makePlane = () => mesh(geo('plane', 0.16, (v) => {
+  for (let z = 0; z < 12; z++) {
+    const w = 6 - Math.floor(z / 2);
+    v.box(-w, 2, z - 6, w * 2, 1, 1, z % 4 === 3 ? 0xcfe0f7 : WHITE).box(-1, 0, z - 6, 2, 2, 1, 0xe3edfb);
+  }
+  v.box(-1, 3, -6, 2, 1, 6, 0xe8384f);
 }));
 
 /** The wide roller Kings push at you. */
@@ -595,9 +638,10 @@ export const makeRoller = () => mesh(geo('roller', 0.2, (v) => {
 
 // ---------- Goo Run: pits, planks and ropes ----------
 
-/** The inside of a hole in the road: rock walls and a glowing river far below.
+/** The inside of a hole in the road: rock walls, and a rug, a river or lava far below.
  *  The road itself is cut open by stage.ts. */
-export const makePit = (len: number, rock: number, lava: boolean) => {
+const TOY_SOFT = [0xffd3e4, 0xc9e8ff, 0xfff0b8, 0xd3f3d0];
+export const makePit = (len: number, rock: number, below: 'water' | 'lava' | 'rug') => {
   const g = new THREE.Group();
   const h = len / 2;
   const deep = 8;
@@ -608,42 +652,47 @@ export const makePit = (len: number, rock: number, lava: boolean) => {
       for (let z = -h; z < h; z++) v.set(-9, y, z, c).set(8, y, z, c);
     }
   }, 0.1), paintMat, false));
-  g.add(mesh(geo(`pit-floor-${len}-${lava}`, 1, (v) => {
-    for (let x = -8; x < 8; x++) for (let z = -h; z < h; z++) v.set(x, -deep, z, lava ? ((x + z) % 3 ? 0xe04a12 : 0xffb03a) : (x * 2 + z) % 5 ? 0x1f7fb8 : 0x7fd0ea);
+  g.add(mesh(geo(`pit-floor-${len}-${below}`, 1, (v) => {
+    for (let x = -8; x < 8; x++) for (let z = -h; z < h; z++) v.set(x, -deep, z, below === 'rug' ? TOY_SOFT[(Math.max(Math.abs(x + 0.5), Math.abs(((z + 200) % 16) - 7.5)) >> 1) % 4] : below === 'lava' ? ((x + z) % 3 ? 0xe04a12 : 0xffb03a) : (x * 2 + z) % 5 ? 0x1f7fb8 : 0x7fd0ea);
   }, 0.08), glowMat, false));
   g.position.y = -0.03;
   g.children[0].position.y = -0.03; // just under the road's edge
   return g;
 };
 
-/** A wobbly wooden bridge for one lane. */
-export const makePlank = (len: number) => mesh(geo(`plank-${len}`, 0.25, (v) => {
+/** A toy train track: a bridge for one lane. */
+export const makePlank = (len: number) => mesh(geo(`track-${len}`, 0.25, (v) => {
   const n = (len + 1) * 2;
   for (let z = -n; z < n; z++) {
-    if (z % 4 !== 0) v.box(-4, -1, z, 8, 1, 1, Math.floor(z / 4) & 1 ? 0xa8713c : 0x945f2e);
-    for (const x of [-5, 4]) v.set(x, -1, z, 0xd8b878);
-    if (z % 10 === 0) for (const x of [-5, 4]) v.box(x, 0, z, 1, 4, 1, 0x7a4e2a);
+    if (z % 4 === 0 || z % 4 === 1 || z % 4 === -3) v.box(-5, -1, z, 10, 1, 1, 0xd9a05e);
+    else v.box(-3, -1, z, 6, 1, 1, 0xc48b4a);
+    for (const x of [-4, 3]) v.set(x, 0, z, Math.floor(z / 6) & 1 ? 0xe8384f : 0x2f8df0);
   }
-  for (let z = -n; z < n; z++) for (const x of [-5, 4]) v.set(x, z % 10 === 0 ? 4 : 3, z, 0xd8b878);
 }));
 
-/** A stone arch over the pit that the ropes hang from. */
-export const makeArch = (decor: string) => mesh(geo(`arch-${decor}`, 0.5, (v) => {
-  const [a, b, top] = STONE[decor];
-  for (const x of [-19, 16]) for (let y = -14; y < 22; y++) v.box(x, y, -1, 3, 1, 3, (y >> 1) & 1 ? a : b);
-  for (let x = -19; x < 19; x++) v.box(x, 20, -1, 1, 3, 3, (x >> 1) & 1 ? a : b).set(x, 23, x % 2 ? 0 : -1, top);
-  v.box(-2, 19, 1, 4, 5, 2, GOLD).box(-1, 21, 3, 1, 1, 1, INK).box(1, 21, 3, 1, 1, 1, INK); // little gold goo face
+/** Brick towers with a crayon on top: the yo-yos hang from it. */
+export const makeArch = () => mesh(geo('toy-arch', 0.5, (v) => {
+  for (const x of [-20, 16]) for (let y = -16; y < 20; y += 3) v.box(x, y, -2, 4, 3, 4, TOY[((y + 16) / 3 + (x < 0 ? 0 : 2)) % TOY.length]);
+  for (let x = -21; x < 21; x++) v.box(x, 20, -1, 1, 3, 3, x > 16 || x < -18 ? 0x9b5cf0 : x === -17 || x === 15 ? 0x5b2fb0 : 0xfff3d6);
 }));
 
-/** One rope, 5 long, pointing along +z so it can be aimed and stretched. */
+/** A yo-yo on its string, 5 long, pointing along +z so it can be aimed and stretched. */
 export const ROPE_LENGTH = 5;
-export const makeRope = () => mesh(geo('rope', 0.125, (v) => {
-  for (let z = 0; z < 40; z++) {
-    v.box(-1, -1, z, 2, 2, 1, (z >> 1) & 1 ? 0xf0cf8a : 0xc99a4e);
-    if (z % 9 === 5) v.set(1, 0, z, 0x5fbf4a).set(2, 0, z, 0x7ed957).set(-2, -1, z + 1, 0x5fbf4a);
-  }
-  v.box(-2, -2, 0, 4, 4, 3, 0xff5a4d); // red knot: grab here
-}));
+export const makeRope = () => {
+  const g = new THREE.Group();
+  const string = mesh(geo('string', 0.125, (v) => {
+    for (let z = 0; z < 40; z++) v.box(-1, -1, z, 1, 1, 1, (z >> 1) & 1 ? 0xffffff : 0xff8cb0);
+  }));
+  const disc = mesh(geo('yoyo', 0.14, (v) => {
+    for (let y = -4; y < 4; y++) for (let z = -4; z < 4; z++) {
+      const d = Math.hypot(y + 0.5, z + 0.5);
+      if (d < 4.2) for (const x of [-3, -2, 1, 2]) v.set(x, y, z, d < 1.8 ? 0xffe14d : d < 3 ? 0xffffff : 0xe8384f);
+      if (d < 2) v.set(-1, y, z, 0xc8ced8).set(0, y, z, 0xc8ced8);
+    }
+  }));
+  g.add(string, disc);
+  return { root: g, string, disc };
+};
 
 /** Rescue bubble. */
 export const makeBubble = () => new THREE.Mesh(
@@ -651,18 +700,22 @@ export const makeBubble = () => new THREE.Mesh(
   new THREE.MeshPhongMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.35, shininess: 120, specular: 0xffffff, depthWrite: false }),
 );
 
-/** Broken temple walls and torches along the road. */
-export const ruinGeo = () => geo('ruin', 0.25, (v) => {
-  const [a, b, moss] = STONE.jungle;
-  for (let z = -7; z < 7; z++) for (let y = 0; y < 4 - (Math.abs(z * 5) % 3); y++) v.box(-1, y, z, 3, 1, 1, (z + (y & 1)) >> 1 & 1 ? a : b);
-  for (let z = -7; z < 7; z += 3) v.set(0, 4 - (Math.abs(z * 5) % 3), z, moss);
+/** Dominoes and star lamps beside the road in the toy room. */
+export const ruinGeo = () => geo('dominoes', 0.2, (v) => {
+  for (let i = -2; i < 3; i++) {
+    const z = i * 4;
+    v.box(-3, 0, z, 6, 10, 2, 0xfffaf0).box(-3, 5, z, 6, 1, 2, 0x8a8fa3);
+    const dots = [[-2, 8], [1, 6], [0, 7], [-2, 1], [1, 3], [0, 2], [-2, 3], [1, 1]].slice(0, 5 + ((i + 2) % 4));
+    for (const [x, y] of dots) v.set(x, y, z + 1, INK).set(x, y, z, INK);
+  }
 });
-export const torchGeo = () => geo('torch-post', 0.25, (v) => {
-  const [a, b] = STONE.jungle;
-  for (let y = 0; y < 12; y++) v.box(-1, y, -1, 3, 1, 3, (y >> 1) & 1 ? a : b);
-  v.box(-2, 12, -2, 5, 1, 5, GOLD);
+export const torchGeo = () => geo('lamp-post', 0.25, (v) => {
+  for (let y = 0; y < 13; y++) v.box(-1, y, -1, 2, 1, 2, y & 2 ? WHITE : 0xff7ab0);
+  v.box(-2, 0, -2, 4, 1, 4, 0xff7ab0);
 });
-export const flameGeo = () => geo('flame', 0.25, (v) => v.box(-1, 13, -1, 3, 2, 3, 0xff8a1f).box(0, 15, 0, 1, 2, 1, 0xffe14d).box(0, 13, 1, 1, 2, 1, 0xffe14d), 0.1);
+export const flameGeo = () => geo('star-lamp', 0.25, (v) => {
+  ['...##...', '...##...', '########', '.######.', '..####..', '.##..##.'].forEach((r, n) => [...r].forEach((ch, x) => ch === '#' && v.box(x - 4, 18 - n, -1, 1, 1, 2, 0xffe14d)));
+}, 0.05);
 
 /** Magic floor over a hole: golden blocks, or ice. */
 export const makeDeck = (len: number, gold: boolean) => mesh(geo(`deck-${len}-${gold}`, 0.5, (v) => {
@@ -680,3 +733,12 @@ export function makeGooHero(css: string): GooModel {
   })), 1.12, 1));
   return g;
 }
+
+/** A little house for Buddy Town. */
+export const makeHouse = (n: number) => mesh(geo(`house-${n}`, 0.3, (v) => {
+  const wall = TOY_SOFT[n % 4];
+  const roof = TOY[n % TOY.length];
+  v.box(-5, 0, -4, 10, 7, 8, wall);
+  for (let i = 0; i < 6; i++) v.box(-6 + i, 7 + i, -5, 12 - i * 2, 1, 10, roof);
+  for (const z of [-5, 4]) v.box(-1, 0, z, 3, 4, 1, 0x7a4e2a).box(-4, 3, z, 2, 2, 1, 0xffe9a6).box(3, 3, z, 2, 2, 1, 0xffe9a6);
+}));

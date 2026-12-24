@@ -7,7 +7,9 @@
 
 export type ItemKind =
   | 'rock' | 'wall' | 'slider' | 'crate' | 'log' | 'river' | 'beam' | 'boulder' // obstacles
-  | 'goo' | 'bomb' | 'flyer' | 'golden' // goos: stomp or splat them
+  | 'goo' | 'golden' // friends: hug them!
+  | 'bomb' // a grumpy red goo: jump on him, throw snow, or go around
+  | 'flyer' // a paper plane
   | 'coin' | 'heart' | 'star' | 'magnet' // good things
   | 'ball' | 'roller' | 'orb' // King fight
   | 'pit' // a hole in the road; may have planks or ropes
@@ -51,7 +53,7 @@ export const PATTERNS: Pattern[] = [
   { tier: 0, weight: 2, make: (at) => [put('log', 1), ...arc(lane(), at)] },
   { tier: 1, weight: 2, make: (at) => [put('river', 1), ...arc(lane(), at)] },
   { tier: 1, weight: 2, make: () => [put('beam', 1), ...line(lane(), -3, 4)] },
-  { tier: 1, weight: 3, make: (at) => { const l = lane(); return [put('goo', l), put('goo', l, at(0.55)), put('goo', others(l)[0], at(0.28))]; } },
+  { tier: 1, weight: 3, make: (at) => { const l = lane(); return [put('goo', l), put('bomb', others(l)[0]), put('goo', others(l)[1], at(0.45)), put('bomb', l, at(0.45))]; } },
   // a hole: jump it
   { tier: 0, weight: 2.5, make: (at) => { const len = even(at(0.28)); return [{ kind: 'pit', lane: 1, dz: len / 2, len }, ...arc(lane(), at).map((c) => ({ ...c, dz: c.dz + len / 2 }))]; } },
   // a long hole with a rope: jump, grab it, swing across!
@@ -83,15 +85,15 @@ export const PATTERNS: Pattern[] = [
     const dz = at(0.45) + len / 2;
     return [{ kind: 'pit', lane: 1, dz, len, ropes: [l, others(l)[0]] }, put('log', 1, dz + len / 2 + at(1.1)), ...line(l, 0, 3)];
   } },
-  // goo rush! a line of them: bounce from one to the next
-  { tier: 0, weight: 3, make: (at) => { const l = lane(); return [0, 1, 2].map((i) => put('goo', l, at(i * 0.5))); } },
-  { tier: 1, weight: 3, make: (at) => { const l = lane(); return [0, 1, 2, 3, 4].map((i) => put('goo', (l + (i >> 1)) % 3, at(i * 0.42))); } },
-  // shoulder to shoulder: jump them, stomp one, or throw snow
-  { tier: 2, weight: 2.5, make: (at) => [0, 1, 2].flatMap((l) => [put('goo', l), put(l === 1 ? 'bomb' : 'goo', l, at(0.9))]) },
-  { tier: 4, weight: 2, make: (at) => { const l = lane(); return [put('flyer', l), put('goo', others(l)[0]), put('goo', others(l)[1]), put('goo', l, at(0.7)), put('goo', others(l)[0], at(1.2))]; } },
+  // friends waiting for a hug, with a grumpy one in the way
+  { tier: 0, weight: 3, make: (at) => { const l = lane(); const o = others(l)[0]; return [put('goo', l), put('bomb', l, at(0.5)), put('goo', o, at(0.5)), put('goo', o, at(0.8))]; } },
+  { tier: 1, weight: 3, make: (at) => { const l = lane(); return [0, 1, 2, 3, 4].map((i) => put(i & 1 ? 'bomb' : 'goo', (l + (i >> 1)) % 3, at(i * 0.42))); } },
+  // shoulder to shoulder: find the friend, or stomp a grump
+  { tier: 2, weight: 2.5, make: (at) => { const a = lane(); const b = lane(); return [0, 1, 2].flatMap((l) => [put(l === a ? 'goo' : 'bomb', l), put(l === b ? 'goo' : 'bomb', l, at(0.9))]); } },
+  { tier: 4, weight: 2, make: (at) => { const l = lane(); return [put('flyer', l), put('bomb', others(l)[0]), put('goo', others(l)[1]), put('goo', l, at(0.7)), put('bomb', others(l)[0], at(1.2))]; } },
   // a wall of three: the middle box can be jumped, or popped with a snowball
   { tier: 2, weight: 1.5, make: () => { const l = lane(); return [...others(l).map((o) => put('wall', o)), put('crate', l)]; } },
-  { tier: 2, weight: 1.5, make: () => { const l = lane(); return [put('bomb', l), ...others(l).map((o) => put('goo', o))]; } },
+  { tier: 2, weight: 1.5, make: () => { const l = lane(); return [put('goo', l), ...others(l).map((o) => put('bomb', o))]; } },
   { tier: 2, weight: 1.5, make: () => { const l = lane(); return [put('flyer', l), put('wall', others(l)[0]), ...line(l, -3, 4)]; } },
   // zig-zag
   { tier: 2, weight: 2, make: (at) => {

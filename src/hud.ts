@@ -25,6 +25,7 @@ export class Hud {
   private bossFill = el('i');
   private boss = el('div.boss', this.bossName, el('div.bar', this.bossFill));
   private combo = el('div.combo');
+  private buddies = el('div.buddies');
   private rival = el('div.rival');
   private loot = el('div.loot');
   private center = el('div.center');
@@ -59,7 +60,7 @@ export class Hud {
     this.root.append(
       this.red, this.mess, this.pops,
       el('div.top', el('div.left', this.score, this.hearts), this.wave, el('div.right', muteButton, pause)),
-      this.boss, this.rival, this.combo, timers, this.loot, this.shouts, this.center, this.card, this.ava, this.white, this.chooser,
+      this.boss, this.buddies, this.rival, this.combo, timers, this.loot, this.shouts, this.center, this.card, this.ava, this.white, this.chooser,
     );
     this.root.hidden = true;
   }
@@ -67,7 +68,7 @@ export class Hud {
   show(on: boolean): void {
     this.root.hidden = !on;
     this.setPower('charge', 'AVALANCHE');
-    this.rival.hidden = true;
+    this.rival.hidden = this.buddies.hidden = true;
     if (on) return;
     for (const e of [this.center, this.shouts, this.pops, this.mess]) e.replaceChildren();
     this.card.classList.remove('on');
@@ -114,6 +115,14 @@ export class Hud {
   /** Tints the edges of the screen while magic is on. */
   glow(color: string | null): void {
     this.root.style.setProperty('--glow', color ?? 'transparent');
+  }
+
+  /** How many goos are in your parade. */
+  setBuddies(n: number): void {
+    this.buddies.hidden = false;
+    if (!this.buddies.children.length) this.buddies.append(thumb('buddy'), el('b'));
+    this.buddies.lastElementChild!.textContent = `x${n}`;
+    if (n) bump(this.buddies);
   }
 
   /** The next player to beat on the leaderboard. */

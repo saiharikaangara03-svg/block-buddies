@@ -7,7 +7,7 @@ export type UpgradeId = 'fast' | 'extra' | 'splash' | 'frost' | 'snowman' | 'pup
 
 /** Treasures for Goo Run, offered after each King. */
 export type RunUpgradeId = 'jump2' | 'pull' | 'guard' | 'rich' | 'star2' | 'magic' | 'heart';
-/** The magic a player picks at the start of Goo Run. */
+/** Goo Run's magic. The colour of the last goo you hugged decides which one you get. */
 export type SpellId = 'blocks' | 'gooey' | 'frosty';
 
 export interface Upgrade {
@@ -40,10 +40,4 @@ export const RUN_UPGRADES: Upgrade[] = [
   { id: 'magic', name: 'Big Magic', tips: ['Magic lasts longer!', 'Even longer!'], max: 2, color: '#d957d9' },
   { id: 'star2', name: 'Longer Star', tips: ['Stay a giant longer!', 'Even longer!'], max: 2, color: '#3a9bf5' },
   { id: 'heart', name: 'Big Heart', tips: ['Get a heart back!'], max: 99, color: '#ff3b6b' },
-];
-
-export const SPELLS: Upgrade[] = [
-  { id: 'blocks', name: 'Block Magic', tips: ['Build bridges! Turn walls into coins!'], max: 99, color: '#ffb000' },
-  { id: 'gooey', name: 'Goo Magic', tips: ['Turn into a goo! Goos are your friends!'], max: 99, color: '#9b4dff' },
-  { id: 'frosty', name: 'Frost Magic', tips: ['Slow down time! Freeze it all!'], max: 99, color: '#19b9e0' },
 ];

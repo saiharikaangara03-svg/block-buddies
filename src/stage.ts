@@ -232,12 +232,13 @@ export class Stage {
       const cz = Math.round(-Math.cos(a) * (19 + r() * 4)) - 4;
       const tall = 4 + Math.floor(r() * 4);
       const flat = w.decor === 'cacti';
-      const temple = w.decor === 'jungle'; // stepped pyramids with a golden top
+      const temple = w.decor === 'toys'; // giant stacks of books
       for (let y = 0; y < tall; y++) {
         const rad = flat ? 4 - (y > tall / 2 ? 1 : 0) : Math.ceil((tall - y) * 0.75);
         if (temple) {
-          const step = tall + 2 - y;
-          v.box(cx - step, y, cz - step, step * 2, 1, step * 2, y === tall - 1 ? w.far[1] : y & 1 ? w.far[0] : 0x8f8260);
+          const book = [0xf07a9a, 0x6fb7f5, 0xffd75e, 0x8bd48a, 0xb79cf5][(i + y) % 5];
+          const off = ((i * 7 + y * 5) % 3) - 1;
+          v.box(cx - 4 + off, y, cz - 3, 8, 1, 6, book);
           continue;
         }
         const cap = flat ? y % 3 === 2 : y > tall - 3 && tall > 4;
@@ -323,10 +324,10 @@ export class Stage {
     for (let z = 1; z < ROAD; z += 4) for (const x of [-1.2, 1.2]) dashes.push({ x, z, s: 1, a: 0 });
     const r = rng(7 + this.world);
     const spots: Spot[] = [];
-    while (spots.length < 26) spots.push({ x: (r() < 0.5 ? -1 : 1) * (8 + r() * 15), z: r() * ROAD, s: 0.8 + r() * 0.6, a: r() * 6 });
+    while (spots.length < 26) spots.push({ x: (r() < 0.5 ? -1 : 1) * (8 + r() * 15), z: r() * ROAD, s: 0.8 + r() * 0.6, a: w.decor === 'toys' ? (r() - 0.5) * 0.9 : r() * 6 }); // toys look at you
     const tufts: Spot[] = [];
     while (tufts.length < 34) tufts.push({ x: (r() < 0.5 ? -1 : 1) * (5.2 + r() * 4), z: r() * ROAD, s: 0.8 + r() * 0.7, a: r() * 6 });
-    // the temple road has broken walls and torches beside it
+    // the toy room has dominoes and star lamps beside the road
     const ruins: Spot[] = [];
     const torches: Spot[] = [];
     for (const s of [-1, 1]) {
@@ -342,7 +343,8 @@ export class Stage {
       shapes.forEach((s, k) => this.scatter(piece, s, paintMat, spots.filter((_p, j) => j % shapes.length === k), true, height));
       if (w.decor === 'crystals') this.scatter(piece, crystalGeo(), glowMat, spots.filter((_p, j) => j % 2 === 0).map((p) => ({ ...p, x: p.x + 1.3 })), false, height);
       this.scatter(piece, tuftGeo(w.decor), roadMat, tufts, false, height);
-      if (w.decor === 'jungle') {
+      if (w.decor === 'toys') {
+        this.scatter(piece, dashGeo, dashMat, dashes, false, () => 0.02);
         this.scatter(piece, ruinGeo(), roadMat, ruins, true, () => 0);
         this.scatter(piece, torchGeo(), roadMat, torches, true, () => 0);
         this.scatter(piece, flameGeo(), flameMat, torches, false, () => 0);

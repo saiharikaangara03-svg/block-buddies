@@ -6,7 +6,7 @@
 // Want a fifth world? Copy one block, change the values, done.
 
 export type Weather = 'snow' | 'blizzard' | 'dust' | 'embers';
-export type Decor = 'trees' | 'pines' | 'cacti' | 'crystals' | 'jungle';
+export type Decor = 'trees' | 'pines' | 'cacti' | 'crystals' | 'toys';
 
 export interface World {
   name: string;
@@ -72,13 +72,13 @@ export const WORLDS: World[] = [
     king: { name: 'LAVA KING', hint: 'He knows ALL the tricks!', body: [0xc22f1f, 0xffa030, 0x7a160f], lob: true, shield: true, dig: true },
   },
   {
-    name: 'Goo Temple',
-    sky: ['#2f8f8a', '#8fd6a8', '#fff0b8'],
-    fog: 0xcfe3a6, sun: 0xffe2a0, sunPower: 2.9, ambient: [0xd6f0c8, 0x6a7a3a], ambientPower: 1.35,
-    ground: [0x4c9a3c, 0x418a35], path: [0xb8a883, 0xa69670], dirt: 0x6e5f45,
-    far: [0xa39570, 0xe8c04a],
-    decor: 'jungle', weather: 'snow', clouds: true, banner: '#ffe08a',
-    king: { name: 'TEMPLE KING', hint: 'He throws and he digs!', body: [0x2fae5a, 0x9df0a0, 0x1c7a3c], lob: true, shield: false, dig: true },
+    name: 'Toy Room',
+    sky: ['#5b54d6', '#b59cf5', '#ffe6f2'],
+    fog: 0xf0d8f6, sun: 0xfff2dc, sunPower: 2.5, ambient: [0xf2e6ff, 0xd9a878], ambientPower: 1.6,
+    ground: [0x74c7ef, 0x66bbe6], path: [0xefc48a, 0xe5b678], dirt: 0xb57a48,
+    far: [0xf07a9a, 0xffd75e],
+    decor: 'toys', weather: 'snow', clouds: true, banner: '#ffe08a',
+    king: { name: 'TOY KING', hint: 'He throws and he digs!', body: [0xf05aa8, 0xffb0d8, 0xb82f78], lob: true, shield: false, dig: true },
   },
 ];
 

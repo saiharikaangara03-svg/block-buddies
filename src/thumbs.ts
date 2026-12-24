@@ -6,7 +6,7 @@ import { makeBall, makeCoin, makeDeck, makeGooHero, makeCrate, makeGoo, makeHero
 import type { RunUpgradeId, SpellId, UpgradeId } from './upgrades';
 import type { GooKind } from './config';
 
-type Name = SpellId | UpgradeId | RunUpgradeId | 'star' | 'magnet' | GooKind | 'triple' | 'giant' | 'freeze';
+type Name = SpellId | UpgradeId | RunUpgradeId | 'star' | 'magnet' | 'buddy' | GooKind | 'triple' | 'giant' | 'freeze';
 const pics: Partial<Record<Name, string>> = {};
 
 export function thumb(name: Name): HTMLImageElement {
@@ -93,6 +93,7 @@ const MODELS: Partial<Record<Name, () => THREE.Object3D>> = {
   triple: () => makePower('triple'),
   giant: () => makePower('giant'),
   freeze: () => makePower('freeze'),
+  buddy: goo('purple'),
   flyer: goo('teal'), helmet: goo('steel'), bomb: goo('bomb'), splitter: goo('orange'), big: goo('lime'), digger: goo('brown'),
 };
 

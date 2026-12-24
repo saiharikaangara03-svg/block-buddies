@@ -47,6 +47,16 @@ export function setGame(game: GameId): void {
   write('bb-game', game);
 }
 
+/** Every goo ever brought home on this device. Buddy Town grows with it. */
+export function getSaved(): number {
+  const n = Number(read('bb-saved'));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+export function addSaved(n: number): void {
+  write('bb-saved', String(getSaved() + n));
+}
+
 /** The name typed last time, so a returning player doesn't retype it. */
 export function getLastName(): string {
   return read('bb-name') ?? '';
