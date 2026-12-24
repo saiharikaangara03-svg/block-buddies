@@ -26,7 +26,8 @@ import type { Mode } from './config';
 const COLLECTION: Record<Mode, string> = { easy: 'scores', hard: 'scoresHard' };
 const TIMEOUT_MS = 8000;
 
-export const useMock = new URLSearchParams(location.search).has('mock');
+// (VITE_PREVIEW is only set when building a stand-alone preview copy.)
+export const useMock = import.meta.env.VITE_PREVIEW === '1' || new URLSearchParams(location.search).has('mock');
 
 /** Fail instead of spinning forever when the network is slow or offline. */
 function withTimeout<T>(promise: Promise<T>): Promise<T> {

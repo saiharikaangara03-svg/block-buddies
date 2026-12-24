@@ -1,105 +1,75 @@
 // The worlds the game travels through. A new world starts after each boss
 // (wave 6, 11, 16, ...). After the last world it loops back to the first.
 //
-// Each world is just a "recipe" of colours — Scenery in ui.ts reads it and
-// draws the picture. Think of it like a theme file: same layout, new paint.
-// Want a fifth world? Copy one block below, change the colours, done.
+// Each world is a "recipe": colours, weather, trees and which tricks its King
+// knows. scenery.ts reads the recipe and builds the 3D place from it.
+// Want a fifth world? Copy one block, change the values, done.
 
 export type Weather = 'snow' | 'blizzard' | 'dust' | 'embers';
 export type Decor = 'trees' | 'pines' | 'cacti' | 'crystals';
 
 export interface World {
   name: string;
-  /** Sky gradient, top → middle → bottom. */
-  sky: [string, string, string];
-  /** Glow in the sky (sun / moon / lava glow). null = none. */
-  glow: string | null;
-  /** Far-away mountains and their tops. */
-  far: number;
-  farCap: number;
-  /** Near hills (two shades). */
-  hill: number;
-  hill2: number;
-  decor: Decor;
-  /** Ground: top strip (two alternating shades), its light edge, and the dirt below. */
-  top: [number, number];
-  topEdge: number;
+  sky: [string, string, string]; // top, middle, horizon
+  fog: number;
+  sun: number;
+  sunPower: number;
+  ambient: [number, number]; // light from the sky, light bounced off the ground
+  ambientPower: number;
+  ground: [number, number];
+  path: [number, number];
   dirt: number;
-  dirtSpeck: [number, number];
+  far: [number, number]; // mountains, and their tops
+  decor: Decor;
   weather: Weather;
   clouds: boolean;
-  /** Text colour for the world banner. */
   banner: string;
+  king: {
+    name: string;
+    hint: string;
+    body: [number, number, number]; // main, light, dark
+    lob: boolean; // throws goo-balls (tap them!)
+    shield: boolean; // ice shards circle him; break them first
+    dig: boolean; // ducks underground and pops up on another path
+  };
 }
 
 export const WORLDS: World[] = [
   {
     name: 'Grassy Hills',
-    sky: ['#5fb4f5', '#a9dcff', '#e4f5ff'],
-    glow: 'rgba(255,250,210,0.95)',
-    far: 0xb7d9f2,
-    farCap: 0xffffff,
-    hill: 0x8fd47a,
-    hill2: 0x7cc766,
-    decor: 'trees',
-    top: [0x5fbf4a, 0x55b041],
-    topEdge: 0x7fd86a,
-    dirt: 0x7a5230,
-    dirtSpeck: [0x6a4627, 0x8a6240],
-    weather: 'snow',
-    clouds: true,
-    banner: '#9df0e5',
+    sky: ['#3f9bf0', '#8fd0ff', '#e6f7ff'],
+    fog: 0xd3edff, sun: 0xfff1d0, sunPower: 2.6, ambient: [0xcfe8ff, 0x7fae5a], ambientPower: 1.5,
+    ground: [0x6fcb4f, 0x64bd46], path: [0xe0b878, 0xd6ab69], dirt: 0x8a5d38,
+    far: [0x8dbfe0, 0xffffff],
+    decor: 'trees', weather: 'snow', clouds: true, banner: '#fff07a',
+    king: { name: 'KING GOO', hint: 'Tap his goo-balls before they land!', body: [0xe84a6f, 0xff8fa8, 0xb02c50], lob: true, shield: false, dig: false },
   },
   {
     name: 'Snowy Peaks',
-    sky: ['#7a9cc6', '#c3d6ee', '#f1f6ff'],
-    glow: 'rgba(255,255,255,0.7)',
-    far: 0xdfe9f5,
-    farCap: 0xffffff,
-    hill: 0xf4f8ff,
-    hill2: 0xe2ecf8,
-    decor: 'pines',
-    top: [0xffffff, 0xf0f6ff],
-    topEdge: 0xffffff,
-    dirt: 0x8fb3d9,
-    dirtSpeck: [0x7aa0c8, 0xa9c8e8],
-    weather: 'blizzard',
-    clouds: true,
-    banner: '#ffffff',
+    sky: ['#4f7fc4', '#a9c9ee', '#f4f9ff'],
+    fog: 0xe3eefb, sun: 0xffffff, sunPower: 2.1, ambient: [0xe0ecff, 0xa9c4e6], ambientPower: 1.6,
+    ground: [0xf4f9ff, 0xe6f0fc], path: [0xa8cdf0, 0x98c0e8], dirt: 0x86a9d0,
+    far: [0xaac4e2, 0xffffff],
+    decor: 'pines', weather: 'blizzard', clouds: true, banner: '#ffffff',
+    king: { name: 'FROST KING', hint: 'Break his ice shield first!', body: [0x3aa7e8, 0xa6e4ff, 0x2272b8], lob: false, shield: true, dig: false },
   },
   {
     name: 'Desert Dunes',
-    sky: ['#ff9f43', '#ffd07a', '#fff1c9'],
-    glow: 'rgba(255,255,220,0.95)',
-    far: 0xd9774a,
-    farCap: 0xe8956a,
-    hill: 0xf2c46d,
-    hill2: 0xe8b456,
-    decor: 'cacti',
-    top: [0xf5d27e, 0xedc66b],
-    topEdge: 0xfde3a0,
-    dirt: 0xc98f45,
-    dirtSpeck: [0xb57c38, 0xdba45c],
-    weather: 'dust',
-    clouds: false,
-    banner: '#ffe14d',
+    sky: ['#ff8a3c', '#ffc46b', '#fff0c4'],
+    fog: 0xffe2a8, sun: 0xffe0a0, sunPower: 2.7, ambient: [0xffe6bd, 0xc98f45], ambientPower: 1.4,
+    ground: [0xf3cd74, 0xe9c066], path: [0xd39a52, 0xc98e47], dirt: 0xb57c38,
+    far: [0xd9774a, 0xf0a070],
+    decor: 'cacti', weather: 'dust', clouds: false, banner: '#ffe14d',
+    king: { name: 'SAND KING', hint: 'He digs! Watch where he pops up!', body: [0xf08a24, 0xffc46b, 0xb55f10], lob: true, shield: false, dig: true },
   },
   {
     name: 'Lava Cave',
-    sky: ['#1a0f2e', '#3b1d3f', '#6e2a2a'],
-    glow: 'rgba(255,110,40,0.55)',
-    far: 0x2b2238,
-    farCap: 0x3d3150,
-    hill: 0x3a3045,
-    hill2: 0x2e2638,
-    decor: 'crystals',
-    top: [0x4a4458, 0x3f3a4c],
-    topEdge: 0xff7a2e,
-    dirt: 0x2a2433,
-    dirtSpeck: [0xff5a1f, 0xffa040],
-    weather: 'embers',
-    clouds: false,
-    banner: '#ff9a4d',
+    sky: ['#12081f', '#3a1734', '#8a2f22'],
+    fog: 0x4a1c2c, sun: 0xffb58a, sunPower: 1.9, ambient: [0xa58ad6, 0xff6a2a], ambientPower: 1.5,
+    ground: [0x5d5470, 0x524a64], path: [0x8a6a72, 0x7d5e67], dirt: 0x342c42,
+    far: [0x33253f, 0xff6a2a],
+    decor: 'crystals', weather: 'embers', clouds: false, banner: '#ffb05c',
+    king: { name: 'LAVA KING', hint: 'He knows ALL the tricks!', body: [0xc22f1f, 0xffa030, 0x7a160f], lob: true, shield: true, dig: true },
   },
 ];
 
@@ -107,5 +77,3 @@ export const WORLDS: World[] = [
 export function worldForWave(wave: number): number {
   return Math.floor((wave - 1) / 5) % WORLDS.length;
 }
-
-export const skyKey = (i: number) => `sky-${i}`;

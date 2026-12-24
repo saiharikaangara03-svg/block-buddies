@@ -1,96 +1,108 @@
 // One place for the numbers that shape the game.
 // Change a value here and it changes everywhere — like a constants class in Java.
+//
+// The 3D world uses "units" (1 unit = one ground block):
+//   x = left / right,  y = up / down,  z = near / far.
+// The fort stands at z = 0 and goos walk toward it from far away (z = -31).
 
-/** The "virtual screen". Everything is positioned in this 800×450 world,
- *  and Phaser scales it to fit any phone, tablet or laptop. */
-export const W = 800;
-export const H = 450;
+export type Mode = 'easy' | 'hard';
 
-/** We render at 2× (1600×900) and zoom the camera in 2×, so things stay
- *  sharp on high-resolution tablet screens while our maths stays in 800×450. */
-export const RENDER_SCALE = 2;
-
-/** Where the grass starts (the y position everything stands on). */
-export const GROUND_Y = 372;
-
-/** Fort and hero positions. A goo that gets past FORT_RIGHT hurts the fort. */
-export const FORT_X = 22;
-export const FORT_RIGHT = 132;
-export const HERO_X = 172;
-
-/** Top bar height — taps up here don't throw snowballs. */
-export const HUD_H = 46;
+/** The three paths goos can take: left, middle, right. */
+export const LANES = [-5, 0, 5];
+export const SPAWN_Z = -31;
+/** A goo that gets this close bonks the fort. */
+export const FORT_Z = -1.4;
+/** How high the top of the fort wall is (the hero stands here). */
+export const WALL_TOP = 2.5;
 
 export const START_HEARTS = 3;
+export const MAX_HEARTS = 5;
 
-/** Snowball tuning. */
-export const BALL_SPEED = 760; // pixels per second
-export const THROW_COOLDOWN = 0.18; // seconds between throws
-
-/** Power-up and boss tuning. Make the game easier or harder from here. */
-export const POWER = {
-  MAX_ON_SCREEN: 2,
-  LIFETIME: 7, // seconds a power-up floats before vanishing
-  TAP_RADIUS: 34, // how close a tap must be to grab one (big = easier for small fingers)
-  DURATION: { triple: 8, giant: 7, freeze: 4 }, // seconds each one lasts
-  TRIPLE_SPREAD: 0.17, // angle between the three snowballs (radians)
-  BOSS_HP: 12, // hits to beat the first King Goo
-  BOSS_HP_STEP: 6, // extra hits for each later King Goo
-  BOSS_SPLIT_EVERY: 4, // a little goo splits off every N hits
+/** Snowballs. */
+export const THROW = {
+  SPEED: 30, // units per second
+  COOLDOWN: 0.3, // seconds between throws (Fast Hands makes this smaller)
+  RADIUS: 0.3,
 };
 
-/** The two ways to play. Easy is for little kids; Hard is for grown-ups. */
-export type Mode = 'easy' | 'hard';
+/** Power-up gems that goos sometimes drop. */
+export const POWER = {
+  LIFETIME: 9,
+  DURATION: { triple: 8, giant: 7, freeze: 4 },
+};
+
+/** Hits this close together (seconds) keep the combo going. */
+export const COMBO_WINDOW = 1.5;
+
+/** Goos that behave differently. `mini` and `king` are never picked at random. */
+export type GooKind = 'walker' | 'flyer' | 'big' | 'splitter' | 'bomb' | 'helmet' | 'digger' | 'golden' | 'mini' | 'king';
 
 /**
  * How each mode plays. Same game, different numbers — like two config
- * profiles (dev vs prod) for the same app. "wave" below means the wave number.
+ * profiles (dev vs prod) for the same app.
  */
-export const DIFFICULTY: Record<Mode, {
+export interface Tuning {
   goosBase: number; // goos in wave 1 = goosBase + goosPerWave
   goosPerWave: number;
-  gapStart: number; // seconds between goos in wave 1...
-  gapStep: number; // ...shrinks by this much each wave...
-  gapMin: number; // ...but never below this
-  speedBase: number; // goo walking speed (pixels per second)
+  goosMax: number;
+  gapStart: number; // seconds between goos in wave 1 ...
+  gapStep: number; // ... shrinks by this much each wave ...
+  gapMin: number; // ... but never below this
+  speedBase: number; // walking speed, units per second
   speedPerWave: number;
-  flyerFrom: number; // first wave where each goo type can appear
-  bigFrom: number;
-  splitterFrom: number;
-  splitterChance: number; // how often a splitter shows up once allowed
-  pairChance: number; // chance two goos arrive together
-  bossHelpers: number; // extra small goos in a boss wave
-  bossHpScale: number; // 1.6 = the King needs 60% more hits
-  dropChance: number; // chance a splatted goo drops a power-up
-}> = {
+  speedMax: number;
+  toughFrom: number; // from this wave on, some goos wear a bucket (one extra hit) ...
+  toughStep: number; // ... and this much more of them every wave
+  /** First wave where each kind can appear. */
+  from: Partial<Record<GooKind, number>>;
+  /** Chance that goos arrive in a formation instead of one by one. */
+  formation: number;
+  tapSlop: number; // how near a goo (in pixels) a tap still counts as "on it"
+  homing: boolean; // snowballs curve toward the goo you tapped
+  dropChance: number; // chance a splatted goo drops a power-up gem
+  avalancheAt: number; // splats needed to fill the Avalanche button
+  bossHp: number;
+  bossHpStep: number;
+  bossSpeed: number;
+  lobGap: number; // seconds between the King's goo-balls
+  lobHurts: boolean; // Hard: a goo-ball costs a heart. Easy: just a messy screen
+}
+
+export const DIFFICULTY: Record<Mode, Tuning> = {
   easy: {
-    goosBase: 4, goosPerWave: 2,
-    gapStart: 1.7, gapStep: 0.13, gapMin: 0.55,
-    speedBase: 46, speedPerWave: 7,
-    flyerFrom: 2, bigFrom: 3, splitterFrom: 4, splitterChance: 0.1,
-    pairChance: 0,
-    bossHelpers: 2, bossHpScale: 1,
-    dropChance: 0.14,
+    goosBase: 5, goosPerWave: 2.4, goosMax: 80,
+    gapStart: 1.9, gapStep: 0.13, gapMin: 0.3,
+    speedBase: 2.1, speedPerWave: 0.27, speedMax: 11,
+    toughFrom: 7, toughStep: 0.08,
+    from: { flyer: 2, helmet: 3, bomb: 4, splitter: 6, big: 7, digger: 8 },
+    formation: 0.18,
+    tapSlop: 38, homing: true,
+    dropChance: 0.13, avalancheAt: 18,
+    bossHp: 18, bossHpStep: 24, bossSpeed: 1.05, lobGap: 4, lobHurts: false,
   },
   hard: {
-    goosBase: 6, goosPerWave: 3,
-    gapStart: 1.2, gapStep: 0.1, gapMin: 0.36,
-    speedBase: 64, speedPerWave: 9,
-    flyerFrom: 1, bigFrom: 2, splitterFrom: 2, splitterChance: 0.22,
-    pairChance: 0.25,
-    bossHelpers: 5, bossHpScale: 1.6,
-    dropChance: 0.1,
+    goosBase: 8, goosPerWave: 3.4, goosMax: 110,
+    gapStart: 1.35, gapStep: 0.11, gapMin: 0.2,
+    speedBase: 2.9, speedPerWave: 0.36, speedMax: 13,
+    toughFrom: 4, toughStep: 0.09,
+    from: { flyer: 1, helmet: 2, bomb: 2, splitter: 3, big: 4, digger: 6 },
+    formation: 0.32,
+    tapSlop: 18, homing: false,
+    dropChance: 0.09, avalancheAt: 26,
+    bossHp: 24, bossHpStep: 36, bossSpeed: 1.2, lobGap: 3.4, lobHurts: true,
   },
 };
 
-/** A hit within this many ms of the last one keeps the combo going. */
-export const COMBO_WINDOW_MS = 1300;
+/** By now a player owns most treasures, so from this wave on goos also keep
+ *  getting faster and tougher. This is what finally ends a very long game. */
+export const LATE_WAVE = 14;
 
-/** Colours used across the UI. */
-export const NAVY = 0x1d2b53;
-export const NAVY_CSS = '#1d2b53';
-export const YELLOW_CSS = '#ffe14d';
-export const ICE_CSS = '#b9f2ff';
-
-/** Rounded, kid-friendly font, with safe fallbacks if it can't load. */
-export const FONT = 'Fredoka, "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif';
+/** What a "NEW GOO!" card says the first time each kind shows up. */
+export const GOO_INFO: Partial<Record<GooKind, { name: string; tip: string }>> = {
+  flyer: { name: 'Flappy Goo', tip: 'He flies over walls!' },
+  helmet: { name: 'Bucket Goo', tip: 'Knock his bucket off first!' },
+  bomb: { name: 'Boom Goo', tip: 'Pop him near his friends!' },
+  splitter: { name: 'Splitter Goo', tip: 'He breaks into two!' },
+  big: { name: 'Big Goo', tip: 'He needs three hits!' },
+  digger: { name: 'Digger Goo', tip: 'Wait for him to pop up!' },
+};
